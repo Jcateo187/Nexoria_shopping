@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: nexoria-backend
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    envVars:
+      - key: PORT
+        value: "8000"
+      - key: REFLEX_ENV
+        value: prod

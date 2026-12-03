@@ -1,0 +1,16 @@
+.states/
+.web/
+.venv/
+venv/
+.vercel/
+.vercel_venv/
+*.py[cod]
+*.db
+*.log
+.env
+.env.*
+assets/external/
+uploaded_files/
+frontend.zip
+backend.zip
+__pycache__/

@@ -1,0 +1,12 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "installCommand": "curl -LsSf https://astral.sh/uv/install.sh | sh && $HOME/.local/bin/uv venv --python 3.12 .vercel_venv && $HOME/.local/bin/uv pip install --python .vercel_venv/bin/python -r requirements.txt",
+  "buildCommand": ".vercel_venv/bin/reflex export --frontend-only --no-zip --no-ssr",
+  "outputDirectory": ".web/build/client",
+  "rewrites": [
+    {
+      "source": "/((?!assets/|favicon\\.ico|sitemap\\.xml).*)",
+      "destination": "/index.html"
+    }
+  ]
+}
