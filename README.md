@@ -50,27 +50,16 @@ Then open `http://localhost:3000` in your browser.
 
 ---
 
-## Production Deployment (Vercel Frontend + Persistent Reflex Backend)
+## Production Deployment on Render (All-in-One Free HTTPS Hosting)
 
-Because **Python Reflex (`rx`)** runs a stateful Python backend over persistent **WebSockets (Socket.IO)** for real-time state, authentication, cart, checkout, and cross-tab sync, deploying with **Vercel** uses a split architecture:
+This repository includes an optimized single-port [`Dockerfile`](Dockerfile) and [`render.yaml`](render.yaml) that pre-builds the **Nexoria** production frontend during Docker build and serves **both the frontend UI and the Python WebSocket backend from a single HTTPS Render URL** (using your existing Supabase database):
 
-### Step 1: Deploy the Reflex Python Backend (Render / Railway / Fly.io)
-1. Push this repository to GitHub.
-2. On **[Render](https://render.com)** (or Railway), create a **New Web Service** from your GitHub repo (`Nexoria_shopping`).
-3. Render auto-detects [`render.yaml`](render.yaml) and [`Dockerfile`](Dockerfile) and runs the WebSocket-enabled Reflex backend.
-4. Copy your live backend URL (for example: `https://nexoria-backend.onrender.com`).
+1. Go to **[Render Dashboard](https://dashboard.render.com)** and sign in with GitHub.
+2. Click **New +** → **Blueprint** (or **Web Service** → select **`Jcateo187/Nexoria_shopping`**).
+3. Render automatically reads [`render.yaml`](render.yaml) (`region: singapore`, `plan: free`, `healthCheckPath: /ping`) and builds [`Dockerfile`](Dockerfile).
+4. Click **Apply / Deploy** and open your live **`https://nexoria-store.onrender.com`** URL!
 
-### Step 2: Deploy the Frontend on Vercel
-1. Go to **[Vercel](https://vercel.com)** → **Add New Project** → Import `Jcateo187/Nexoria_shopping`.
-2. Add the Environment Variable:
-   - `API_URL` = `https://nexoria-backend.onrender.com` *(your Step 1 backend URL, no trailing slash)*
-3. Click **Deploy** — [`vercel.json`](vercel.json) automatically installs dependencies, exports the Reflex SPA (`reflex export --frontend-only --no-zip --no-ssr`), and serves `.web/build/client` with SPA route rewrites.
-
-### Alternative: 1-Command Full-Stack Deployment on Reflex Cloud
-```powershell
-reflex login
-reflex deploy
-```
+*(Optional: If you prefer hosting the static frontend on Vercel separately, [`vercel.json`](vercel.json) is also included — just set `API_URL` on Vercel to your Render service URL.)*
 
 ### Demo Credentials
 | Role | Username | Email | Password | Target Route |

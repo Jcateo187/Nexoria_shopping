@@ -1,11 +1,15 @@
 services:
   - type: web
-    name: nexoria-backend
+    name: nexoria-store
     runtime: docker
+    region: singapore
     plan: free
     dockerfilePath: ./Dockerfile
+    healthCheckPath: /ping
     envVars:
       - key: PORT
         value: "8000"
-      - key: REFLEX_ENV
+      - key: REFLEX_ENV_MODE
         value: prod
+      - key: GRANIAN_WORKERS
+        value: "1"
