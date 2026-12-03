@@ -6,6 +6,7 @@ deploy_url = os.getenv("DEPLOY_URL")
 
 config_kwargs: dict = {
     "app_name": "it_elective_project",
+    "show_built_with_reflex": False,
     "cors_allowed_origins": ["*"],
     "plugins": [
         rx.plugins.SitemapPlugin(),
