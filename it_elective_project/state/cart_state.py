@@ -30,8 +30,9 @@ class CartState(rx.State):
     is_checking_out: bool = False
     is_cancelling_order: bool = False
 
-    # User storefront active tab ("catalog" | "orders")
+    # User storefront active tab ("catalog" | "orders") & mobile cart drawer
     shop_active_tab: str = "catalog"
+    mobile_cart_open: bool = False
 
     # Clickable Product Card Detail Modal state
     show_product_modal: bool = False
@@ -217,6 +218,12 @@ class CartState(rx.State):
     def set_shop_active_tab(self, tab: str) -> None:
         self.shop_active_tab = tab
         self.user_order_page = 1
+
+    def toggle_mobile_cart(self) -> None:
+        self.mobile_cart_open = not self.mobile_cart_open
+
+    def close_mobile_cart(self) -> None:
+        self.mobile_cart_open = False
 
     def set_checkout_notes(self, notes: str) -> None:
         self.checkout_notes = notes
@@ -455,6 +462,7 @@ class CartState(rx.State):
 
         self.cart_items = []
         self.checkout_notes = ""
+        self.mobile_cart_open = False
         self.last_completed_order_number = created_order["order_number"]
 
         bump_sync_version(

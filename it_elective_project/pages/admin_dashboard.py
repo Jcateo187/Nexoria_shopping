@@ -13,7 +13,12 @@ from it_elective_project.components.inventory_modals import (
     delete_confirmation_modal,
     inventory_item_modal,
 )
-from it_elective_project.components.navbar import nexoria_sidebar, pagination_bar
+from it_elective_project.components.navbar import (
+    mobile_nav_drawer,
+    mobile_top_navbar,
+    nexoria_sidebar,
+    pagination_bar,
+)
 from it_elective_project.models import InventoryItem, OrderRecord
 from it_elective_project.state.inventory_state import CATEGORIES, InventoryState
 
@@ -196,35 +201,42 @@ def _inventory_management_section() -> rx.Component:
         # Filter & Action Bar
         rx.box(
             rx.vstack(
-                rx.hstack(
+                rx.flex(
                     rx.input(
                         rx.input.slot(rx.icon("search", size=16, color="#818CF8")),
                         placeholder="Search products...",
                         value=InventoryState.search_query,
                         on_change=InventoryState.set_search_query,
                         width="100%",
-                        max_width="360px",
+                        max_width=rx.breakpoints(initial="100%", md="360px"),
                     ),
-                    rx.select(
-                        CATEGORIES,
-                        value=InventoryState.selected_category,
-                        on_change=InventoryState.set_selected_category,
+                    rx.hstack(
+                        rx.select(
+                            CATEGORIES,
+                            value=InventoryState.selected_category,
+                            on_change=InventoryState.set_selected_category,
+                        ),
+                        rx.spacer(),
+                        rx.button(
+                            rx.icon("plus", size=16),
+                            "Add Product",
+                            style={
+                                "background": "linear-gradient(135deg, #6366F1 0%, #8B5CF6 100%)",
+                                "color": "white",
+                                "fontWeight": "bold",
+                                "cursor": "pointer",
+                            },
+                            on_click=InventoryState.open_create_modal,
+                        ),
+                        width=rx.breakpoints(initial="100%", md="auto"),
+                        flex=rx.breakpoints(initial="none", md="1"),
+                        align="center",
+                        spacing="3",
                     ),
-                    rx.spacer(),
-                    rx.button(
-                        rx.icon("plus", size=16),
-                        "Add Product",
-                        style={
-                            "background": "linear-gradient(135deg, #6366F1 0%, #8B5CF6 100%)",
-                            "color": "white",
-                            "fontWeight": "bold",
-                            "cursor": "pointer",
-                        },
-                        on_click=InventoryState.open_create_modal,
-                    ),
+                    direction=rx.breakpoints(initial="column", md="row"),
+                    align=rx.breakpoints(initial="stretch", md="center"),
+                    gap="3",
                     width="100%",
-                    align="center",
-                    spacing="3",
                 ),
                 rx.hstack(
                     rx.foreach(STOCK_FILTERS, _stock_filter_pill),
@@ -241,30 +253,35 @@ def _inventory_management_section() -> rx.Component:
             border="1px solid #24314A",
             width="100%",
         ),
-        # Paginated Table
+        # Paginated Table (Horizontally Scrollable on Mobile/Tablet)
         rx.box(
             rx.cond(
                 InventoryState.paginated_filtered_items.length() > 0,
                 rx.vstack(
-                    rx.table.root(
-                        rx.table.header(
-                            rx.table.row(
-                                rx.table.column_header_cell("Product"),
-                                rx.table.column_header_cell("Category"),
-                                rx.table.column_header_cell("Price"),
-                                rx.table.column_header_cell("Stock"),
-                                rx.table.column_header_cell("Stock Tag"),
-                                rx.table.column_header_cell("Status"),
-                                rx.table.column_header_cell("Actions"),
-                            )
-                        ),
-                        rx.table.body(
-                            rx.foreach(
-                                InventoryState.paginated_filtered_items,
-                                _render_inventory_row,
-                            )
+                    rx.box(
+                        rx.table.root(
+                            rx.table.header(
+                                rx.table.row(
+                                    rx.table.column_header_cell("Product"),
+                                    rx.table.column_header_cell("Category"),
+                                    rx.table.column_header_cell("Price"),
+                                    rx.table.column_header_cell("Stock"),
+                                    rx.table.column_header_cell("Stock Tag"),
+                                    rx.table.column_header_cell("Status"),
+                                    rx.table.column_header_cell("Actions"),
+                                )
+                            ),
+                            rx.table.body(
+                                rx.foreach(
+                                    InventoryState.paginated_filtered_items,
+                                    _render_inventory_row,
+                                )
+                            ),
+                            width="100%",
+                            min_width="780px",
                         ),
                         width="100%",
+                        overflow_x="auto",
                     ),
                     pagination_bar(
                         InventoryState.inv_page,
@@ -422,24 +439,29 @@ def _orders_management_section() -> rx.Component:
             rx.cond(
                 InventoryState.paginated_admin_orders.length() > 0,
                 rx.vstack(
-                    rx.table.root(
-                        rx.table.header(
-                            rx.table.row(
-                                rx.table.column_header_cell("Order"),
-                                rx.table.column_header_cell("Customer"),
-                                rx.table.column_header_cell("Items"),
-                                rx.table.column_header_cell("Total"),
-                                rx.table.column_header_cell("Status"),
-                                rx.table.column_header_cell("Actions"),
-                            )
-                        ),
-                        rx.table.body(
-                            rx.foreach(
-                                InventoryState.paginated_admin_orders,
-                                _render_admin_order_row,
-                            )
+                    rx.box(
+                        rx.table.root(
+                            rx.table.header(
+                                rx.table.row(
+                                    rx.table.column_header_cell("Order"),
+                                    rx.table.column_header_cell("Customer"),
+                                    rx.table.column_header_cell("Items"),
+                                    rx.table.column_header_cell("Total"),
+                                    rx.table.column_header_cell("Status"),
+                                    rx.table.column_header_cell("Actions"),
+                                )
+                            ),
+                            rx.table.body(
+                                rx.foreach(
+                                    InventoryState.paginated_admin_orders,
+                                    _render_admin_order_row,
+                                )
+                            ),
+                            width="100%",
+                            min_width="820px",
                         ),
                         width="100%",
+                        overflow_x="auto",
                     ),
                     pagination_bar(
                         InventoryState.admin_order_page,
@@ -467,8 +489,10 @@ def _orders_management_section() -> rx.Component:
 
 
 def _admin_dashboard_shell() -> rx.Component:
-    """Full-viewport Admin shell: Fixed Left Sidebar + Independent Scrollable Content."""
-    return rx.hstack(
+    """Responsive Admin shell: Mobile Top Bar + Drawer (<1024px) & Fixed Left Sidebar (1024px+)."""
+    return rx.flex(
+        mobile_top_navbar("admin"),
+        mobile_nav_drawer("admin"),
         nexoria_sidebar("admin"),
         inventory_item_modal(),
         delete_confirmation_modal(),
@@ -538,15 +562,18 @@ def _admin_dashboard_shell() -> rx.Component:
                 width="100%",
             ),
             flex="1",
-            height="100vh",
+            min_width="0",
+            min_height="0",
+            width="100%",
             overflow_y="auto",
-            padding="24px",
+            padding=rx.breakpoints(initial="14px", sm="20px", md="24px"),
             background="#0B0F1A",
         ),
-        width="100vw",
-        height="100vh",
+        direction=rx.breakpoints(initial="column", lg="row"),
+        width="100%",
+        max_width="100vw",
+        height="100dvh",
         overflow="hidden",
-        spacing="0",
         background="#0B0F1A",
     )
 

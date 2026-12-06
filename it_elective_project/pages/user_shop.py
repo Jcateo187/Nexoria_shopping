@@ -4,7 +4,12 @@ import reflex as rx
 
 from it_elective_project.components.badges import order_status_badge
 from it_elective_project.components.guards import authenticated_route_guard
-from it_elective_project.components.navbar import nexoria_sidebar, pagination_bar
+from it_elective_project.components.navbar import (
+    mobile_nav_drawer,
+    mobile_top_navbar,
+    nexoria_sidebar,
+    pagination_bar,
+)
 from it_elective_project.models import CartItem, InventoryItem, OrderRecord
 from it_elective_project.state.auth_state import AuthState
 from it_elective_project.state.cart_state import CartState
@@ -182,17 +187,19 @@ def _promo_dot(idx: int) -> rx.Component:
 
 
 def _marketing_promo_carousel() -> rx.Component:
-    """Nexoria Store Marketing Campaign Image Carousel (Sales, Promos, Vouchers). Scrolls away when user scrolls down."""
+    """Responsive Nexoria Store Marketing Campaign Image Carousel (Sales, Promos, Vouchers)."""
     promo = InventoryState.current_promo
     return rx.box(
         # Background Hero Marketing Image
         rx.image(
             src=promo["image"],
+            position="absolute",
+            inset="0",
             width="100%",
-            height="220px",
+            height="100%",
             object_fit="cover",
         ),
-        # Gradient Overlay & Marketing Copy
+        # Gradient Overlay & Marketing Copy (grows cleanly on narrow mobile screens)
         rx.box(
             rx.hstack(
                 rx.icon_button(
@@ -203,6 +210,7 @@ def _marketing_promo_carousel() -> rx.Component:
                         "background": "rgba(15, 22, 36, 0.72)",
                         "color": "white",
                         "cursor": "pointer",
+                        "flexShrink": "0",
                     },
                     on_click=InventoryState.prev_promo_slide,
                 ),
@@ -224,17 +232,18 @@ def _marketing_promo_carousel() -> rx.Component:
                         ),
                         spacing="2",
                         align="center",
+                        wrap="wrap",
                     ),
                     rx.heading(
                         promo["title"],
-                        size="6",
+                        size=rx.breakpoints(initial="4", sm="5", md="6"),
                         weight="bold",
                         color="white",
                         line_height="1.2",
                     ),
                     rx.text(
                         promo["subtitle"],
-                        size="2",
+                        size=rx.breakpoints(initial="1", sm="2"),
                         color="rgba(226, 232, 240, 0.90)",
                         max_width="540px",
                     ),
@@ -263,12 +272,15 @@ def _marketing_promo_carousel() -> rx.Component:
                         ),
                         width="100%",
                         align="center",
+                        wrap="wrap",
+                        spacing="2",
                         padding_top="4px",
                     ),
                     spacing="2",
                     align="start",
                     flex="1",
-                    padding_x="12px",
+                    min_width="0",
+                    padding_x=rx.breakpoints(initial="4px", sm="12px"),
                 ),
                 rx.icon_button(
                     rx.icon("chevron-right", size=18),
@@ -279,24 +291,24 @@ def _marketing_promo_carousel() -> rx.Component:
                         "background": "rgba(15, 22, 36, 0.72)",
                         "color": "white",
                         "cursor": "pointer",
+                        "flexShrink": "0",
                     },
                     on_click=InventoryState.next_promo_slide,
                 ),
                 width="100%",
-                height="100%",
+                min_height=rx.breakpoints(initial="210px", sm="220px"),
                 align="center",
-                padding="20px",
+                spacing="2",
+                padding=rx.breakpoints(initial="12px", sm="18px", md="20px"),
             ),
-            position="absolute",
-            top="0",
-            left="0",
+            position="relative",
             width="100%",
             height="100%",
             background=promo["gradient"],
         ),
         position="relative",
         width="100%",
-        height="220px",
+        min_height=rx.breakpoints(initial="210px", sm="220px"),
         border_radius="18px",
         overflow="hidden",
         border="1px solid #2D3D5C",
@@ -373,8 +385,8 @@ def _promo_video_card(
                 min_height="220px",
                 overflow="hidden",
             ),
-            # Promoted Product Footer Bar with Fixed Alignment
-            rx.hstack(
+            # Promoted Product Footer Bar (Responsive on Mobile & Desktop)
+            rx.flex(
                 rx.vstack(
                     rx.hstack(
                         rx.text(
@@ -382,12 +394,7 @@ def _promo_video_card(
                             weight="bold",
                             size="3",
                             color="white",
-                            style={
-                                "whiteSpace": "nowrap",
-                                "overflow": "hidden",
-                                "textOverflow": "ellipsis",
-                                "maxWidth": "220px",
-                            },
+                            truncate=True,
                         ),
                         rx.text(product_price, weight="bold", size="3", color="#FBBF24"),
                         rx.text(
@@ -398,27 +405,27 @@ def _promo_video_card(
                         ),
                         spacing="2",
                         align="center",
+                        wrap="wrap",
+                        width="100%",
                     ),
                     rx.text(
                         caption,
                         size="1",
                         color="#94A3B8",
-                        style={
-                            "whiteSpace": "nowrap",
-                            "overflow": "hidden",
-                            "textOverflow": "ellipsis",
-                            "maxWidth": "320px",
-                        },
+                        truncate=True,
+                        width="100%",
                     ),
-                    spacing="0",
+                    spacing="1",
                     align="start",
                     flex="1",
-                    overflow="hidden",
+                    min_width="0",
+                    width="100%",
                 ),
                 rx.button(
                     rx.icon("shopping-bag", size=14),
                     "View Deal",
                     size="2",
+                    width=rx.breakpoints(initial="100%", sm="auto"),
                     style={
                         "background": "linear-gradient(135deg, #6366F1 0%, #8B5CF6 100%)",
                         "color": "white",
@@ -428,11 +435,12 @@ def _promo_video_card(
                     },
                     on_click=CartState.shop_promoted_product(product_sku, video_url).stop_propagation,
                 ),
+                direction=rx.breakpoints(initial="column", sm="row"),
                 width="100%",
-                height="72px",
-                align="center",
-                padding_x="14px",
-                spacing="3",
+                min_height="72px",
+                align=rx.breakpoints(initial="stretch", sm="center"),
+                padding="12px 14px",
+                gap="3",
                 on_click=CartState.shop_promoted_product(product_sku, video_url),
             ),
             spacing="0",
@@ -442,7 +450,7 @@ def _promo_video_card(
         background="#151D2E",
         border="1px solid #2D3D5C",
         border_radius="16px",
-        height="294px",
+        height="auto",
         overflow="hidden",
         cursor="pointer",
         box_shadow="0 8px 24px rgba(0, 0, 0, 0.35)",
@@ -649,6 +657,9 @@ def _user_onboarding_modal() -> rx.Component:
                 width="100%",
             ),
             max_width="460px",
+            width="94vw",
+            max_height="90dvh",
+            overflow_y="auto",
             style={"background": "#151D2E", "border": "1px solid #2D3D5C"},
         ),
         open=AuthState.show_onboarding_modal,
@@ -867,6 +878,9 @@ def _product_detail_modal() -> rx.Component:
                 width="100%",
             ),
             max_width="480px",
+            width="94vw",
+            max_height="90dvh",
+            overflow_y="auto",
             style={"background": "#151D2E", "border": "1px solid #2D3D5C"},
         ),
         open=CartState.show_product_modal,
@@ -1028,7 +1042,8 @@ def _nexoria_product_card(item: InventoryItem) -> rx.Component:
         background="#151D2E",
         border="1px solid #24314A",
         border_radius="16px",
-        height="365px",
+        min_height="360px",
+        height="100%",
         overflow="hidden",
         cursor="pointer",
         _hover={
@@ -1121,8 +1136,8 @@ def _cart_line_item(c_item: CartItem) -> rx.Component:
     )
 
 
-def _nexoria_right_cart_panel() -> rx.Component:
-    """Fixed Right Side Panel for Nexoria Cart with independent internal scroll."""
+def _cart_panel_inner(show_close_btn: bool = False) -> rx.Component:
+    """Shared Nexoria Cart interior for both desktop docked right panel and mobile/tablet slide-over drawer."""
     return rx.vstack(
         rx.hstack(
             rx.icon("shopping-bag", size=20, color="#818CF8"),
@@ -1143,6 +1158,18 @@ def _nexoria_right_cart_panel() -> rx.Component:
                     variant="ghost",
                     color_scheme="indigo",
                     on_click=CartState.clear_cart,
+                    cursor="pointer",
+                ),
+                rx.fragment(),
+            ),
+            rx.cond(
+                show_close_btn,
+                rx.icon_button(
+                    rx.icon("x", size=18),
+                    size="2",
+                    variant="ghost",
+                    color_scheme="gray",
+                    on_click=CartState.close_mobile_cart,
                     cursor="pointer",
                 ),
                 rx.fragment(),
@@ -1172,6 +1199,7 @@ def _nexoria_right_cart_panel() -> rx.Component:
                 ),
             ),
             flex="1",
+            min_height="0",
             width="100%",
             overflow_y="auto",
             padding_y="8px",
@@ -1189,7 +1217,7 @@ def _nexoria_right_cart_panel() -> rx.Component:
                             size="1",
                             variant="ghost",
                             color_scheme="jade",
-                            on_click=AuthState.open_onboarding_modal,
+                            on_click=[CartState.close_mobile_cart, AuthState.open_onboarding_modal],
                             cursor="pointer",
                         ),
                         width="100%",
@@ -1300,14 +1328,59 @@ def _nexoria_right_cart_panel() -> rx.Component:
             border_top="1px solid #1E293B",
             width="100%",
         ),
+        width="100%",
+        height="100%",
+        spacing="0",
+        overflow="hidden",
+    )
+
+
+def _nexoria_right_cart_panel() -> rx.Component:
+    """Fixed Right Side Panel for Nexoria Cart on large desktop screens (1280px+)."""
+    return rx.box(
+        _cart_panel_inner(show_close_btn=False),
+        display=rx.breakpoints(initial="none", xl="flex"),
+        flex_direction="column",
         width="330px",
         min_width="330px",
-        height="100vh",
+        height="100dvh",
         padding="18px 16px",
         background="#0F1624",
         border_left="1px solid #1E293B",
-        spacing="0",
         overflow="hidden",
+        flex_shrink="0",
+    )
+
+
+def _mobile_cart_drawer() -> rx.Component:
+    """Slide-over Right Cart Drawer for Mobile, Tablet & Medium Laptops (< 1280px)."""
+    return rx.cond(
+        CartState.mobile_cart_open,
+        rx.box(
+            rx.box(
+                position="fixed",
+                inset="0",
+                background="rgba(7, 11, 20, 0.72)",
+                backdrop_filter="blur(4px)",
+                z_index="70",
+                on_click=CartState.close_mobile_cart,
+            ),
+            rx.box(
+                _cart_panel_inner(show_close_btn=True),
+                position="fixed",
+                top="0",
+                right="0",
+                width="min(360px, 92vw)",
+                height="100dvh",
+                padding="18px 16px",
+                background="#0F1624",
+                border_left="1px solid #24314A",
+                box_shadow="-12px 0 36px rgba(0, 0, 0, 0.65)",
+                z_index="75",
+            ),
+            display=rx.breakpoints(initial="block", xl="none"),
+        ),
+        rx.fragment(),
     )
 
 
@@ -1326,9 +1399,36 @@ def _shop_catalog_feed() -> rx.Component:
                         value=InventoryState.search_query,
                         on_change=InventoryState.set_search_query,
                         width="100%",
-                        max_width="440px",
+                        max_width=rx.breakpoints(initial="100%", md="440px"),
                         radius="full",
                         size="3",
+                    ),
+                    rx.spacer(),
+                    # Medium-laptop Cart Drawer trigger (1024px–1279px where sidebar is docked & cart is drawer)
+                    rx.box(
+                        rx.button(
+                            rx.icon("shopping-bag", size=16),
+                            rx.text("Cart", size="2", weight="bold"),
+                            rx.box(
+                                rx.text(
+                                    CartState.cart_total_items,
+                                    size="1",
+                                    weight="bold",
+                                    color="#070B14",
+                                ),
+                                padding_x="7px",
+                                padding_y="1px",
+                                border_radius="999px",
+                                background="#34D399",
+                            ),
+                            size="2",
+                            variant="soft",
+                            color_scheme="indigo",
+                            on_click=CartState.toggle_mobile_cart,
+                            cursor="pointer",
+                        ),
+                        display=rx.breakpoints(initial="none", lg="flex", xl="none"),
+                        flex_shrink="0",
                     ),
                     width="100%",
                     align="center",
@@ -1347,8 +1447,8 @@ def _shop_catalog_feed() -> rx.Component:
             top="0",
             z_index="40",
             width="100%",
-            padding_x="24px",
-            padding_top="18px",
+            padding_x=rx.breakpoints(initial="14px", sm="18px", md="24px"),
+            padding_top=rx.breakpoints(initial="12px", md="18px"),
             padding_bottom="14px",
             background="rgba(11, 15, 26, 0.94)",
             backdrop_filter="blur(14px)",
@@ -1366,7 +1466,7 @@ def _shop_catalog_feed() -> rx.Component:
                 rx.vstack(
                     rx.grid(
                         rx.foreach(InventoryState.endless_shop_items, _nexoria_product_card),
-                        columns=rx.breakpoints(initial="1", sm="2", xl="3"),
+                        columns=rx.breakpoints(initial="1", sm="2", lg="2", xl="3"),
                         spacing="4",
                         width="100%",
                     ),
@@ -1424,7 +1524,7 @@ def _shop_catalog_feed() -> rx.Component:
                     width="100%",
                 ),
             ),
-            padding_x="24px",
+            padding_x=rx.breakpoints(initial="14px", sm="18px", md="24px"),
             padding_top="16px",
             padding_bottom="32px",
             spacing="5",
@@ -1437,7 +1537,7 @@ def _shop_catalog_feed() -> rx.Component:
 
 def _user_order_card(order: OrderRecord) -> rx.Component:
     return rx.box(
-        rx.hstack(
+        rx.flex(
             rx.vstack(
                 rx.hstack(
                     rx.text(order["order_number"], weight="bold", size="3", color="#34D399"),
@@ -1472,8 +1572,9 @@ def _user_order_card(order: OrderRecord) -> rx.Component:
                 ),
                 spacing="1",
                 align="start",
+                flex="1",
+                min_width="0",
             ),
-            rx.spacer(),
             rx.vstack(
                 rx.text(f"{order['total_items']} items", size="1", color="#94A3B8"),
                 rx.text(order["total_amount_fmt"], size="4", weight="bold", color="#FBBF24"),
@@ -1492,10 +1593,14 @@ def _user_order_card(order: OrderRecord) -> rx.Component:
                     rx.fragment(),
                 ),
                 spacing="1",
-                align="end",
+                align=rx.breakpoints(initial="start", sm="end"),
+                flex_shrink="0",
             ),
+            direction=rx.breakpoints(initial="column", sm="row"),
+            justify="between",
+            align=rx.breakpoints(initial="stretch", sm="center"),
+            gap="3",
             width="100%",
-            align="center",
         ),
         padding="16px",
         border_radius="14px",
@@ -1507,7 +1612,36 @@ def _user_order_card(order: OrderRecord) -> rx.Component:
 
 def _user_orders_feed() -> rx.Component:
     return rx.vstack(
-        rx.heading("My Orders", size="6", weight="bold", color="white"),
+        rx.hstack(
+            rx.heading("My Orders", size="6", weight="bold", color="white"),
+            rx.spacer(),
+            rx.box(
+                rx.button(
+                    rx.icon("shopping-bag", size=16),
+                    rx.text("Cart", size="2", weight="bold"),
+                    rx.box(
+                        rx.text(
+                            CartState.cart_total_items,
+                            size="1",
+                            weight="bold",
+                            color="#070B14",
+                        ),
+                        padding_x="7px",
+                        padding_y="1px",
+                        border_radius="999px",
+                        background="#34D399",
+                    ),
+                    size="2",
+                    variant="soft",
+                    color_scheme="indigo",
+                    on_click=CartState.toggle_mobile_cart,
+                    cursor="pointer",
+                ),
+                display=rx.breakpoints(initial="none", lg="flex", xl="none"),
+            ),
+            width="100%",
+            align="center",
+        ),
         rx.cond(
             CartState.paginated_user_orders.length() > 0,
             rx.vstack(
@@ -1532,16 +1666,19 @@ def _user_orders_feed() -> rx.Component:
                 width="100%",
             ),
         ),
-        padding="24px",
+        padding=rx.breakpoints(initial="14px", sm="20px", md="24px"),
         spacing="4",
         width="100%",
     )
 
 
 def _user_shop_shell() -> rx.Component:
-    """Full-viewport Nexoria Store shell: Fixed Left Sidebar + Scrollable Center + Fixed Right Cart."""
-    return rx.hstack(
+    """Responsive Nexoria Store shell: Mobile Header + Slide-Over Nav & Cart Drawers (<1280px) + Full 3-Column Desktop."""
+    return rx.flex(
         rx.script(INFINITE_SCROLL_SCRIPT),
+        mobile_top_navbar("shop"),
+        mobile_nav_drawer("shop"),
+        _mobile_cart_drawer(),
         nexoria_sidebar("shop"),
         _user_onboarding_modal(),
         rx.box(
@@ -1573,15 +1710,18 @@ def _user_shop_shell() -> rx.Component:
             ),
             id="nexoria-shop-scroll-container",
             flex="1",
-            height="100vh",
+            min_width="0",
+            min_height="0",
+            width="100%",
             overflow_y="auto",
             background="#0B0F1A",
         ),
         _nexoria_right_cart_panel(),
-        width="100vw",
-        height="100vh",
+        direction=rx.breakpoints(initial="column", lg="row"),
+        width="100%",
+        max_width="100vw",
+        height="100dvh",
         overflow="hidden",
-        spacing="0",
         background="#0B0F1A",
     )
 

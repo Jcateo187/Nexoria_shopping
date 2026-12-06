@@ -67,7 +67,8 @@ def _security_gate_fallback() -> rx.Component:
             max_width="360px",
             width="100%",
         ),
-        min_height="100vh",
+        min_height="100dvh",
+        padding="16px",
         background="#0B0F1A",
     )
 
@@ -86,8 +87,9 @@ def _session_loading_screen() -> rx.Component:
             spacing="3",
             align="center",
         ),
-        min_height="100vh",
-        width="100vw",
+        min_height="100dvh",
+        width="100%",
+        padding="16px",
         background="#0B0F1A",
     )
 

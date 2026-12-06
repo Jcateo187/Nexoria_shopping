@@ -88,8 +88,9 @@ class InventoryState(rx.State):
     all_orders: list[OrderRecord] = []
     is_loading: bool = False
 
-    # Admin view tab ("inventory" | "orders")
+    # Admin view tab ("inventory" | "orders") & mobile drawer state
     admin_active_tab: str = "inventory"
+    mobile_nav_open: bool = False
 
     # Filtering & Search state
     search_query: str = ""
@@ -326,6 +327,13 @@ class InventoryState(rx.State):
 
     def set_admin_active_tab(self, tab: str) -> None:
         self.admin_active_tab = tab
+        self.mobile_nav_open = False
+
+    def toggle_mobile_nav(self) -> None:
+        self.mobile_nav_open = not self.mobile_nav_open
+
+    def close_mobile_nav(self) -> None:
+        self.mobile_nav_open = False
 
     def set_search_query(self, val: str) -> None:
         self.search_query = val

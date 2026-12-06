@@ -1,4 +1,4 @@
-"""Nexoria Left Side Panel & Reusable Pagination Component."""
+"""Nexoria Responsive Navigation (Desktop Sidebar, Mobile Top Bar & Slide-Out Drawer) and Pagination."""
 
 import reflex as rx
 
@@ -17,6 +17,7 @@ def nexoria_brand_logo(size: str = "5", show_store_badge: bool = True) -> rx.Com
             background="linear-gradient(135deg, #6366F1 0%, #10B981 100%)",
             box_shadow="0 4px 16px rgba(99, 102, 241, 0.38)",
             border="1px solid rgba(255, 255, 255, 0.18)",
+            flex_shrink="0",
         ),
         rx.hstack(
             rx.text(
@@ -97,16 +98,56 @@ def _nav_button(
     )
 
 
-def nexoria_sidebar(context: str = "shop") -> rx.Component:
-    """Fixed Nexoria Left Side Navigation Panel."""
+def _sidebar_inner_content(context: str = "shop", is_drawer: bool = False) -> rx.Component:
+    """Shared sidebar interior used by both desktop fixed sidebar and mobile slide-out drawer."""
     is_admin_ctx = context == "admin"
+
+    shop_catalog_click = (
+        [CartState.set_shop_active_tab("catalog"), InventoryState.close_mobile_nav]
+        if is_drawer
+        else CartState.set_shop_active_tab("catalog")
+    )
+    shop_orders_click = (
+        [
+            CartState.set_shop_active_tab("orders"),
+            CartState.load_user_orders,
+            InventoryState.close_mobile_nav,
+        ]
+        if is_drawer
+        else [CartState.set_shop_active_tab("orders"), CartState.load_user_orders]
+    )
+    location_click = (
+        [InventoryState.close_mobile_nav, AuthState.open_onboarding_modal]
+        if is_drawer
+        else AuthState.open_onboarding_modal
+    )
+    logout_click = (
+        [InventoryState.close_mobile_nav, AuthState.handle_logout]
+        if is_drawer
+        else AuthState.handle_logout
+    )
+
     return rx.vstack(
-        # Brand Header (Admin shows Nexoria; Store shows Nexoria Store)
-        rx.box(
+        # Brand Header (plus Close button when rendered in mobile drawer)
+        rx.hstack(
             nexoria_brand_logo(show_store_badge=not is_admin_ctx),
-            padding_x="8px",
-            padding_bottom="12px",
+            rx.spacer(),
+            rx.cond(
+                is_drawer,
+                rx.icon_button(
+                    rx.icon("x", size=18),
+                    size="2",
+                    variant="ghost",
+                    color_scheme="gray",
+                    on_click=InventoryState.close_mobile_nav,
+                    cursor="pointer",
+                ),
+                rx.fragment(),
+            ),
+            padding_x="6px",
+            padding_bottom="10px",
             width="100%",
+            align="center",
         ),
         rx.divider(border_color="#1E293B"),
         # Navigation Links (Admin strictly shows Inventory and Orders only)
@@ -151,17 +192,14 @@ def nexoria_sidebar(context: str = "shop") -> rx.Component:
                     "compass",
                     "Explore Store",
                     CartState.shop_active_tab == "catalog",
-                    CartState.set_shop_active_tab("catalog"),
+                    shop_catalog_click,
                     None,
                 ),
                 _nav_button(
                     "receipt",
                     "My Orders",
                     CartState.shop_active_tab == "orders",
-                    [
-                        CartState.set_shop_active_tab("orders"),
-                        CartState.load_user_orders,
-                    ],
+                    shop_orders_click,
                     CartState.user_orders.length(),
                 ),
                 spacing="2",
@@ -179,6 +217,7 @@ def nexoria_sidebar(context: str = "shop") -> rx.Component:
                         height="36px",
                         border_radius="999px",
                         background="linear-gradient(135deg, #6366F1 0%, #10B981 100%)",
+                        flex_shrink="0",
                     ),
                     rx.vstack(
                         rx.text(
@@ -186,14 +225,14 @@ def nexoria_sidebar(context: str = "shop") -> rx.Component:
                             size="2",
                             weight="bold",
                             color="white",
-                            max_width="130px",
+                            max_width="140px",
                             truncate=True,
                         ),
                         rx.text(
                             f"@{AuthState.current_username}",
                             size="1",
                             color="#94A3B8",
-                            max_width="130px",
+                            max_width="140px",
                             truncate=True,
                         ),
                         spacing="0",
@@ -219,7 +258,7 @@ def nexoria_sidebar(context: str = "shop") -> rx.Component:
                                     weight="medium",
                                     color="white",
                                     truncate=True,
-                                    max_width="155px",
+                                    max_width="160px",
                                 ),
                                 spacing="1",
                                 align="center",
@@ -244,7 +283,7 @@ def nexoria_sidebar(context: str = "shop") -> rx.Component:
                         background="#1B253A",
                         border="1px solid #2D3D5C",
                         cursor="pointer",
-                        on_click=AuthState.open_onboarding_modal,
+                        on_click=location_click,
                         width="100%",
                     ),
                     rx.fragment(),
@@ -257,7 +296,7 @@ def nexoria_sidebar(context: str = "shop") -> rx.Component:
                     variant="soft",
                     color_scheme="indigo",
                     loading=AuthState.is_logging_out,
-                    on_click=AuthState.handle_logout,
+                    on_click=logout_click,
                     cursor="pointer",
                 ),
                 spacing="3",
@@ -269,14 +308,123 @@ def nexoria_sidebar(context: str = "shop") -> rx.Component:
             border="1px solid #24314A",
             width="100%",
         ),
+        width="100%",
+        height="100%",
+        spacing="3",
+        overflow_y="auto",
+    )
+
+
+def nexoria_sidebar(context: str = "shop") -> rx.Component:
+    """Fixed Desktop Left Side Navigation Panel (hidden on mobile/tablet < 1024px)."""
+    return rx.box(
+        _sidebar_inner_content(context=context, is_drawer=False),
+        display=rx.breakpoints(initial="none", lg="flex"),
+        flex_direction="column",
         width="235px",
         min_width="235px",
-        height="100vh",
+        height="100dvh",
         padding="18px 14px",
         background="#0F1624",
         border_right="1px solid #1E293B",
-        spacing="3",
         overflow="hidden",
+        flex_shrink="0",
+    )
+
+
+def mobile_top_navbar(context: str = "shop") -> rx.Component:
+    """Responsive Top Header Bar shown on Mobile & Tablet (< 1024px)."""
+    is_admin_ctx = context == "admin"
+    return rx.box(
+        rx.hstack(
+            rx.icon_button(
+                rx.icon("menu", size=20),
+                size="2",
+                variant="soft",
+                color_scheme="indigo",
+                on_click=InventoryState.toggle_mobile_nav,
+                cursor="pointer",
+            ),
+            nexoria_brand_logo(size="4", show_store_badge=not is_admin_ctx),
+            rx.spacer(),
+            rx.cond(
+                is_admin_ctx,
+                rx.button(
+                    rx.icon("plus", size=15),
+                    "Add",
+                    size="2",
+                    style={
+                        "background": "linear-gradient(135deg, #6366F1 0%, #8B5CF6 100%)",
+                        "color": "white",
+                        "fontWeight": "bold",
+                        "cursor": "pointer",
+                    },
+                    on_click=InventoryState.open_create_modal,
+                ),
+                rx.button(
+                    rx.icon("shopping-bag", size=16),
+                    rx.text("Cart", size="2", weight="bold"),
+                    rx.box(
+                        rx.text(CartState.cart_total_items, size="1", weight="bold", color="#070B14"),
+                        padding_x="7px",
+                        padding_y="1px",
+                        border_radius="999px",
+                        background="#34D399",
+                    ),
+                    size="2",
+                    variant="soft",
+                    color_scheme="indigo",
+                    on_click=CartState.toggle_mobile_cart,
+                    cursor="pointer",
+                ),
+            ),
+            width="100%",
+            align="center",
+            spacing="3",
+        ),
+        display=rx.breakpoints(initial="flex", lg="none"),
+        align_items="center",
+        width="100%",
+        padding_x="14px",
+        padding_y="10px",
+        background="#0F1624",
+        border_bottom="1px solid #1E293B",
+        flex_shrink="0",
+        z_index="45",
+    )
+
+
+def mobile_nav_drawer(context: str = "shop") -> rx.Component:
+    """Zero-dependency slide-over mobile navigation drawer (< 1024px)."""
+    return rx.cond(
+        InventoryState.mobile_nav_open,
+        rx.box(
+            # Translucent Backdrop
+            rx.box(
+                position="fixed",
+                inset="0",
+                background="rgba(7, 11, 20, 0.72)",
+                backdrop_filter="blur(4px)",
+                z_index="70",
+                on_click=InventoryState.close_mobile_nav,
+            ),
+            # Left Slide-Out Panel
+            rx.box(
+                _sidebar_inner_content(context=context, is_drawer=True),
+                position="fixed",
+                top="0",
+                left="0",
+                width="min(275px, 84vw)",
+                height="100dvh",
+                padding="18px 14px",
+                background="#0F1624",
+                border_right="1px solid #24314A",
+                box_shadow="12px 0 36px rgba(0, 0, 0, 0.65)",
+                z_index="75",
+            ),
+            display=rx.breakpoints(initial="block", lg="none"),
+        ),
+        rx.fragment(),
     )
 
 
@@ -286,7 +434,7 @@ def pagination_bar(
     on_prev,
     on_next,
 ) -> rx.Component:
-    """Nexoria-styled pagination controls for grids and tables."""
+    """Nexoria-styled responsive pagination controls for grids and tables."""
     return rx.hstack(
         rx.button(
             rx.icon("chevron-left", size=16),
@@ -305,7 +453,7 @@ def pagination_bar(
                 weight="bold",
                 color="white",
             ),
-            padding_x="16px",
+            padding_x="14px",
             padding_y="6px",
             border_radius="999px",
             background="#151D2E",
@@ -323,7 +471,8 @@ def pagination_bar(
         ),
         justify="center",
         align="center",
-        spacing="3",
+        spacing="2",
+        wrap="wrap",
         width="100%",
         padding_y="12px",
     )
