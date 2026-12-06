@@ -10,6 +10,11 @@ from it_elective_project.components.navbar import (
     nexoria_sidebar,
     pagination_bar,
 )
+from it_elective_project.components.skeletons import (
+    cart_panel_skeleton,
+    orders_feed_skeleton,
+    product_grid_skeleton,
+)
 from it_elective_project.models import CartItem, InventoryItem, OrderRecord
 from it_elective_project.state.auth_state import AuthState
 from it_elective_project.state.cart_state import CartState
@@ -150,6 +155,29 @@ INFINITE_SCROLL_SCRIPT = """
             nextBtn.click();
         }
     }, 5000);
+
+    // Enter-key shortcuts for textarea onboarding modal & open product detail modal
+    if (!window._nexoriaEnterKeyBound) {
+        window._nexoriaEnterKeyBound = true;
+        document.addEventListener('keydown', function(e) {
+            if (e.key !== 'Enter') return;
+            var active = document.activeElement;
+            if (active && active.id === 'nexoria-onboarding-location-input' && !e.shiftKey) {
+                e.preventDefault();
+                var saveBtn = document.getElementById('nexoria-onboarding-submit-btn');
+                if (saveBtn && !saveBtn.disabled) saveBtn.click();
+                return;
+            }
+            var addBtn = document.getElementById('nexoria-modal-add-to-cart-btn');
+            if (addBtn && !addBtn.disabled) {
+                var tag = active ? active.tagName.toUpperCase() : '';
+                if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'BUTTON' && tag !== 'A') {
+                    e.preventDefault();
+                    addBtn.click();
+                }
+            }
+        });
+    }
 })();
 """
 
@@ -489,171 +517,180 @@ def _product_promo_videos_section() -> rx.Component:
 
 
 def _user_onboarding_modal() -> rx.Component:
-    """New User Onboarding Dialog: Delivery Location Input & Cash on Delivery (COD) Only Payment Setup."""
+    """New User Onboarding Dialog: Delivery Location Input & COD Payment Setup (Enter supported)."""
     return rx.dialog.root(
         rx.dialog.content(
-            rx.vstack(
-                rx.hstack(
-                    rx.box(
-                        rx.icon("map-pin", size=20, color="white"),
-                        padding="10px",
-                        border_radius="12px",
-                        background="linear-gradient(135deg, #6366F1 0%, #8B5CF6 100%)",
-                    ),
-                    rx.vstack(
-                        rx.dialog.title(
-                            "Nexoria Store Delivery & Payment Setup",
-                            margin="0",
-                            size="4",
-                            color="white",
-                        ),
-                        rx.text(
-                            "Complete your shipping location & payment method to start shopping",
-                            size="1",
-                            color="#94A3B8",
-                        ),
-                        spacing="0",
-                        align="start",
-                    ),
-                    spacing="3",
-                    align="center",
-                    width="100%",
-                ),
-                rx.cond(
-                    AuthState.onboarding_error != "",
-                    rx.callout(
-                        AuthState.onboarding_error,
-                        icon="triangle-alert",
-                        color_scheme="red",
-                        size="1",
-                        width="100%",
-                    ),
-                    rx.fragment(),
-                ),
+            rx.form(
                 rx.vstack(
                     rx.hstack(
-                        rx.icon("navigation", size=14, color="#34D399"),
-                        rx.text(
-                            "Delivery Location / Full Shipping Address *",
-                            size="2",
-                            weight="bold",
-                            color="white",
+                        rx.box(
+                            rx.icon("map-pin", size=20, color="white"),
+                            padding="10px",
+                            border_radius="12px",
+                            background="linear-gradient(135deg, #6366F1 0%, #8B5CF6 100%)",
                         ),
-                        rx.spacer(),
-                        rx.button(
-                            rx.icon("locate-fixed", size=14),
-                            "Use Location",
-                            size="1",
-                            variant="soft",
-                            color_scheme="jade",
-                            loading=AuthState.is_detecting_location,
-                            on_click=AuthState.request_browser_location,
-                            cursor="pointer",
+                        rx.vstack(
+                            rx.dialog.title(
+                                "Nexoria Store Delivery & Payment Setup",
+                                margin="0",
+                                size="4",
+                                color="white",
+                            ),
+                            rx.text(
+                                "Complete your shipping location & payment method to start shopping",
+                                size="1",
+                                color="#94A3B8",
+                            ),
+                            spacing="0",
+                            align="start",
                         ),
-                        spacing="2",
+                        spacing="3",
                         align="center",
                         width="100%",
                     ),
-                    rx.text_area(
-                        placeholder="Click 'Use Location' icon above or type House/Unit No., Street, Barangay, City, Province...",
-                        value=AuthState.onboarding_location_input,
-                        on_change=AuthState.set_onboarding_location_input,
-                        rows="3",
-                        width="100%",
-                    ),
-                    spacing="1",
-                    width="100%",
-                ),
-                rx.vstack(
-                    rx.hstack(
-                        rx.icon("wallet", size=14, color="#818CF8"),
-                        rx.text(
-                            "Payment Method *",
-                            size="2",
-                            weight="bold",
-                            color="white",
-                        ),
-                        rx.spacer(),
-                        rx.badge("COD ONLY", color_scheme="indigo", variant="solid", size="1"),
-                        spacing="2",
-                        align="center",
-                        width="100%",
-                    ),
-                    rx.box(
-                        rx.hstack(
-                            rx.box(
-                                rx.icon("banknote", size=20, color="#070B14"),
-                                padding="8px",
-                                border_radius="10px",
-                                background="#34D399",
-                            ),
-                            rx.vstack(
-                                rx.hstack(
-                                    rx.text(
-                                        "Cash on Delivery (COD)",
-                                        size="2",
-                                        weight="bold",
-                                        color="white",
-                                    ),
-                                    rx.badge("Active & Selected", color_scheme="teal", size="1"),
-                                    spacing="2",
-                                    align="center",
-                                ),
-                                rx.text(
-                                    "Pay in cash directly to the courier when your order arrives at your location.",
-                                    size="1",
-                                    color="#94A3B8",
-                                ),
-                                spacing="0",
-                                align="start",
-                            ),
-                            rx.spacer(),
-                            rx.icon("circle-check", size=20, color="#34D399"),
-                            spacing="3",
-                            align="center",
-                            width="100%",
-                        ),
-                        padding="12px",
-                        border_radius="12px",
-                        background="rgba(52, 211, 153, 0.10)",
-                        border="1px solid #34D399",
-                        width="100%",
-                    ),
-                    spacing="2",
-                    width="100%",
-                ),
-                rx.hstack(
                     rx.cond(
-                        AuthState.current_delivery_location != "",
-                        rx.dialog.close(
-                            rx.button(
-                                "Cancel",
-                                variant="outline",
-                                color_scheme="gray",
-                                cursor="pointer",
-                            ),
+                        AuthState.onboarding_error != "",
+                        rx.callout(
+                            AuthState.onboarding_error,
+                            icon="triangle-alert",
+                            color_scheme="red",
+                            size="1",
+                            width="100%",
                         ),
                         rx.fragment(),
                     ),
-                    rx.button(
-                        rx.icon("check", size=16),
-                        "Save Delivery & COD Setup",
-                        flex="1",
-                        size="3",
-                        loading=AuthState.is_saving_onboarding,
-                        style={
-                            "background": "linear-gradient(135deg, #6366F1 0%, #8B5CF6 100%)",
-                            "color": "white",
-                            "fontWeight": "bold",
-                            "cursor": "pointer",
-                        },
-                        on_click=AuthState.save_onboarding_profile,
+                    rx.vstack(
+                        rx.hstack(
+                            rx.icon("navigation", size=14, color="#34D399"),
+                            rx.text(
+                                "Delivery Location / Full Shipping Address *",
+                                size="2",
+                                weight="bold",
+                                color="white",
+                            ),
+                            rx.spacer(),
+                            rx.button(
+                                rx.icon("locate-fixed", size=14),
+                                "Use Location",
+                                type="button",
+                                size="1",
+                                variant="soft",
+                                color_scheme="jade",
+                                loading=AuthState.is_detecting_location,
+                                on_click=AuthState.request_browser_location,
+                                cursor="pointer",
+                            ),
+                            spacing="2",
+                            align="center",
+                            width="100%",
+                        ),
+                        rx.text_area(
+                            id="nexoria-onboarding-location-input",
+                            name="onboarding_location_input",
+                            placeholder="House/Unit No., Street, Barangay, City, Province...",
+                            value=AuthState.onboarding_location_input,
+                            on_change=AuthState.set_onboarding_location_input,
+                            rows="3",
+                            width="100%",
+                        ),
+                        spacing="1",
+                        width="100%",
                     ),
-                    spacing="3",
+                    rx.vstack(
+                        rx.hstack(
+                            rx.icon("wallet", size=14, color="#818CF8"),
+                            rx.text(
+                                "Payment Method *",
+                                size="2",
+                                weight="bold",
+                                color="white",
+                            ),
+                            rx.spacer(),
+                            rx.badge("COD ONLY", color_scheme="indigo", variant="solid", size="1"),
+                            spacing="2",
+                            align="center",
+                            width="100%",
+                        ),
+                        rx.box(
+                            rx.hstack(
+                                rx.box(
+                                    rx.icon("banknote", size=20, color="#070B14"),
+                                    padding="8px",
+                                    border_radius="10px",
+                                    background="#34D399",
+                                ),
+                                rx.vstack(
+                                    rx.hstack(
+                                        rx.text(
+                                            "Cash on Delivery (COD)",
+                                            size="2",
+                                            weight="bold",
+                                            color="white",
+                                        ),
+                                        rx.badge("Active & Selected", color_scheme="teal", size="1"),
+                                        spacing="2",
+                                        align="center",
+                                    ),
+                                    rx.text(
+                                        "Pay in cash directly to the courier when your order arrives at your location.",
+                                        size="1",
+                                        color="#94A3B8",
+                                    ),
+                                    spacing="0",
+                                    align="start",
+                                ),
+                                rx.spacer(),
+                                rx.icon("circle-check", size=20, color="#34D399"),
+                                spacing="3",
+                                align="center",
+                                width="100%",
+                            ),
+                            padding="12px",
+                            border_radius="12px",
+                            background="rgba(52, 211, 153, 0.10)",
+                            border="1px solid #34D399",
+                            width="100%",
+                        ),
+                        spacing="2",
+                        width="100%",
+                    ),
+                    rx.hstack(
+                        rx.cond(
+                            AuthState.current_delivery_location != "",
+                            rx.dialog.close(
+                                rx.button(
+                                    "Cancel",
+                                    type="button",
+                                    variant="outline",
+                                    color_scheme="gray",
+                                    cursor="pointer",
+                                ),
+                            ),
+                            rx.fragment(),
+                        ),
+                        rx.button(
+                            rx.icon("check", size=16),
+                            "Save Delivery & COD Setup",
+                            id="nexoria-onboarding-submit-btn",
+                            type="submit",
+                            flex="1",
+                            size="3",
+                            loading=AuthState.is_saving_onboarding,
+                            style={
+                                "background": "linear-gradient(135deg, #6366F1 0%, #8B5CF6 100%)",
+                                "color": "white",
+                                "fontWeight": "bold",
+                                "cursor": "pointer",
+                            },
+                        ),
+                        spacing="3",
+                        width="100%",
+                        padding_top="6px",
+                    ),
+                    spacing="4",
                     width="100%",
-                    padding_top="6px",
                 ),
-                spacing="4",
+                on_submit=AuthState.save_onboarding_profile,
                 width="100%",
             ),
             max_width="460px",
@@ -765,7 +802,21 @@ def _product_detail_modal() -> rx.Component:
                         rx.vstack(
                             rx.text("Deal Price", size="1", color="#64748B"),
                             rx.hstack(
-                                rx.text(p["price_fmt"], size="6", weight="bold", color="#FBBF24"),
+                                rx.box(
+                                    rx.text(p["price_fmt"], size="6", weight="bold", color="#FBBF24"),
+                                    padding_x=rx.cond(
+                                        InventoryState.price_changed_ids.contains(p["id"]),
+                                        "6px",
+                                        "0px",
+                                    ),
+                                    border_radius="6px",
+                                    background=rx.cond(
+                                        InventoryState.price_changed_ids.contains(p["id"]),
+                                        "rgba(251, 191, 36, 0.18)",
+                                        "transparent",
+                                    ),
+                                    transition="all 0.2s ease",
+                                ),
                                 rx.text(
                                     p["original_price_fmt"],
                                     size="3",
@@ -780,11 +831,35 @@ def _product_detail_modal() -> rx.Component:
                         rx.spacer(),
                         rx.vstack(
                             rx.text("Available Stock", size="1", color="#64748B"),
-                            rx.text(
-                                f"{p['stock']} units left",
-                                size="2",
-                                weight="bold",
-                                color="#34D399",
+                            rx.box(
+                                rx.text(
+                                    f"{p['stock']} units left",
+                                    size="2",
+                                    weight="bold",
+                                    color="#34D399",
+                                ),
+                                padding_x=rx.cond(
+                                    InventoryState.stock_changed_ids.contains(p["id"]),
+                                    "6px",
+                                    "0px",
+                                ),
+                                padding_y=rx.cond(
+                                    InventoryState.stock_changed_ids.contains(p["id"]),
+                                    "1px",
+                                    "0px",
+                                ),
+                                border_radius="6px",
+                                background=rx.cond(
+                                    InventoryState.stock_changed_ids.contains(p["id"]),
+                                    "rgba(52, 211, 153, 0.22)",
+                                    "transparent",
+                                ),
+                                border=rx.cond(
+                                    InventoryState.stock_changed_ids.contains(p["id"]),
+                                    "1px solid rgba(52, 211, 153, 0.70)",
+                                    "1px solid transparent",
+                                ),
+                                transition="all 0.2s ease",
                             ),
                             spacing="0",
                             align="end",
@@ -846,6 +921,7 @@ def _product_detail_modal() -> rx.Component:
                                 "Out of Stock — Cannot Add to Cart",
                                 f"Add to Cart ({CartState.detail_subtotal_fmt})",
                             ),
+                            id="nexoria-modal-add-to-cart-btn",
                             size="3",
                             flex="1",
                             disabled=out_of_stock,
@@ -889,8 +965,11 @@ def _product_detail_modal() -> rx.Component:
 
 
 def _nexoria_product_card(item: InventoryItem) -> rx.Component:
-    """Clickable Nexoria Store product card with uniform fixed height and locked bottom Add to Cart button."""
+    """Clickable Nexoria Store product card with field-only live update highlights (never flashes whole card)."""
     out_of_stock = item["stock"] <= 0
+    stock_changed = InventoryState.stock_changed_ids.contains(item["id"])
+    price_changed = InventoryState.price_changed_ids.contains(item["id"])
+    info_changed = InventoryState.info_changed_ids.contains(item["id"])
     return rx.box(
         rx.vstack(
             # Clickable Product Image Container (Fixed 185px height)
@@ -927,7 +1006,7 @@ def _nexoria_product_card(item: InventoryItem) -> rx.Component:
                         item["name"],
                         weight="bold",
                         size="3",
-                        color="white",
+                        color=rx.cond(info_changed, "#34D399", "white"),
                         width="100%",
                         style={
                             "whiteSpace": "nowrap",
@@ -935,6 +1014,7 @@ def _nexoria_product_card(item: InventoryItem) -> rx.Component:
                             "textOverflow": "ellipsis",
                             "height": "22px",
                             "lineHeight": "22px",
+                            "transition": "color 0.2s ease",
                         },
                     ),
                     rx.text(
@@ -970,11 +1050,24 @@ def _nexoria_product_card(item: InventoryItem) -> rx.Component:
                             align="center",
                         ),
                         rx.hstack(
-                            rx.text(
-                                item["price_fmt"],
-                                size="5",
-                                weight="bold",
-                                color="#FBBF24",
+                            rx.box(
+                                rx.text(
+                                    item["price_fmt"],
+                                    size="5",
+                                    weight="bold",
+                                    color="#FBBF24",
+                                ),
+                                padding_x=rx.cond(price_changed, "6px", "0px"),
+                                border_radius="6px",
+                                background=rx.cond(
+                                    price_changed, "rgba(251, 191, 36, 0.20)", "transparent"
+                                ),
+                                border=rx.cond(
+                                    price_changed,
+                                    "1px solid rgba(251, 191, 36, 0.70)",
+                                    "1px solid transparent",
+                                ),
+                                transition="all 0.2s ease",
                             ),
                             rx.text(
                                 item["original_price_fmt"],
@@ -991,11 +1084,25 @@ def _nexoria_product_card(item: InventoryItem) -> rx.Component:
                     rx.spacer(),
                     rx.vstack(
                         rx.text("In Stock", size="1", color="#64748B"),
-                        rx.text(
-                            f"{item['stock']} left",
-                            size="2",
-                            weight="bold",
-                            color="#34D399",
+                        rx.box(
+                            rx.text(
+                                f"{item['stock']} left",
+                                size="2",
+                                weight="bold",
+                                color="#34D399",
+                            ),
+                            padding_x=rx.cond(stock_changed, "6px", "0px"),
+                            padding_y=rx.cond(stock_changed, "1px", "0px"),
+                            border_radius="6px",
+                            background=rx.cond(
+                                stock_changed, "rgba(52, 211, 153, 0.22)", "transparent"
+                            ),
+                            border=rx.cond(
+                                stock_changed,
+                                "1px solid rgba(52, 211, 153, 0.75)",
+                                "1px solid transparent",
+                            ),
+                            transition="all 0.2s ease",
                         ),
                         spacing="0",
                         align="end",
@@ -1056,6 +1163,10 @@ def _nexoria_product_card(item: InventoryItem) -> rx.Component:
 
 
 def _cart_line_item(c_item: CartItem) -> rx.Component:
+    qty_changed = CartState.cart_qty_changed_ids.contains(c_item["item_id"])
+    price_changed = CartState.cart_price_changed_ids.contains(
+        c_item["item_id"]
+    ) | InventoryState.price_changed_ids.contains(c_item["item_id"])
     return rx.box(
         rx.hstack(
             rx.image(
@@ -1081,6 +1192,7 @@ def _cart_line_item(c_item: CartItem) -> rx.Component:
                         size="1",
                         variant="ghost",
                         color_scheme="gray",
+                        title="Remove item",
                         on_click=CartState.remove_from_cart(c_item["item_id"]),
                         cursor="pointer",
                     ),
@@ -1088,7 +1200,15 @@ def _cart_line_item(c_item: CartItem) -> rx.Component:
                     align="center",
                 ),
                 rx.hstack(
-                    rx.text(c_item["subtotal_fmt"], weight="bold", size="2", color="#FBBF24"),
+                    rx.box(
+                        rx.text(c_item["subtotal_fmt"], weight="bold", size="2", color="#FBBF24"),
+                        padding_x=rx.cond(price_changed, "5px", "0px"),
+                        border_radius="6px",
+                        background=rx.cond(
+                            price_changed, "rgba(251, 191, 36, 0.18)", "transparent"
+                        ),
+                        transition="all 0.2s ease",
+                    ),
                     rx.spacer(),
                     rx.hstack(
                         rx.icon_button(
@@ -1099,13 +1219,26 @@ def _cart_line_item(c_item: CartItem) -> rx.Component:
                             on_click=CartState.update_cart_quantity(c_item["item_id"], -1),
                             cursor="pointer",
                         ),
-                        rx.text(
-                            c_item["quantity"],
-                            weight="bold",
-                            size="2",
-                            color="white",
-                            min_width="20px",
-                            text_align="center",
+                        rx.box(
+                            rx.text(
+                                c_item["quantity"],
+                                weight="bold",
+                                size="2",
+                                color=rx.cond(qty_changed, "#34D399", "white"),
+                                min_width="20px",
+                                text_align="center",
+                            ),
+                            padding_x="3px",
+                            border_radius="6px",
+                            background=rx.cond(
+                                qty_changed, "rgba(52, 211, 153, 0.20)", "transparent"
+                            ),
+                            border=rx.cond(
+                                qty_changed,
+                                "1px solid rgba(52, 211, 153, 0.70)",
+                                "1px solid transparent",
+                            ),
+                            transition="all 0.2s ease",
                         ),
                         rx.icon_button(
                             rx.icon("plus", size=11),
@@ -1142,16 +1275,19 @@ def _cart_panel_inner(show_close_btn: bool = False) -> rx.Component:
         rx.hstack(
             rx.icon("shopping-bag", size=20, color="#818CF8"),
             rx.text("Nexoria Cart", size="4", weight="bold", color="white"),
-            rx.box(
-                rx.text(CartState.cart_total_items, size="1", weight="bold", color="#070B14"),
-                padding_x="8px",
-                padding_y="1px",
-                border_radius="999px",
-                background="#34D399",
+            rx.skeleton(
+                rx.box(
+                    rx.text(CartState.cart_total_items, size="1", weight="bold", color="#070B14"),
+                    padding_x="8px",
+                    padding_y="1px",
+                    border_radius="999px",
+                    background="#34D399",
+                ),
+                loading=CartState.show_cart_skeleton,
             ),
             rx.spacer(),
             rx.cond(
-                ~CartState.is_cart_empty,
+                ~CartState.show_cart_skeleton & ~CartState.is_cart_empty,
                 rx.button(
                     "Clear",
                     size="1",
@@ -1181,21 +1317,25 @@ def _cart_panel_inner(show_close_btn: bool = False) -> rx.Component:
         ),
         rx.box(
             rx.cond(
-                CartState.is_cart_empty,
-                rx.center(
-                    rx.vstack(
-                        rx.icon("shopping-cart", size=38, color="#334155"),
-                        rx.text("Your bag is empty", size="2", weight="medium", color="#94A3B8"),
-                        spacing="2",
-                        align="center",
-                        padding_y="60px",
+                CartState.show_cart_skeleton,
+                cart_panel_skeleton(3),
+                rx.cond(
+                    CartState.is_cart_empty,
+                    rx.center(
+                        rx.vstack(
+                            rx.icon("shopping-cart", size=38, color="#334155"),
+                            rx.text("Your bag is empty", size="2", weight="medium", color="#94A3B8"),
+                            spacing="2",
+                            align="center",
+                            padding_y="60px",
+                        ),
+                        width="100%",
                     ),
-                    width="100%",
-                ),
-                rx.vstack(
-                    rx.foreach(CartState.cart_items, _cart_line_item),
-                    spacing="2",
-                    width="100%",
+                    rx.vstack(
+                        rx.foreach(CartState.cart_items, _cart_line_item),
+                        spacing="2",
+                        width="100%",
+                    ),
                 ),
             ),
             flex="1",
@@ -1205,123 +1345,139 @@ def _cart_panel_inner(show_close_btn: bool = False) -> rx.Component:
             padding_y="8px",
         ),
         rx.box(
-            rx.vstack(
-                # Delivery Location Input (Synced with Onboarding Profile)
+            rx.form(
                 rx.vstack(
-                    rx.hstack(
-                        rx.icon("map-pin", size=13, color="#34D399"),
-                        rx.text("Delivery Location *", size="1", weight="bold", color="white"),
-                        rx.spacer(),
-                        rx.button(
-                            "Setup / Edit",
-                            size="1",
-                            variant="ghost",
-                            color_scheme="jade",
-                            on_click=[CartState.close_mobile_cart, AuthState.open_onboarding_modal],
-                            cursor="pointer",
-                        ),
-                        width="100%",
-                        align="center",
-                    ),
-                    rx.hstack(
-                        rx.input(
-                            placeholder="Enter shipping address or click location icon ->",
-                            value=CartState.delivery_location,
-                            on_change=CartState.set_delivery_location,
-                            width="100%",
-                            size="2",
-                        ),
-                        rx.icon_button(
-                            rx.icon("locate-fixed", size=15),
-                            size="2",
-                            variant="soft",
-                            color_scheme="jade",
-                            title="Detect my current location (Requires permission)",
-                            loading=AuthState.is_detecting_location,
-                            on_click=AuthState.request_browser_location,
-                            cursor="pointer",
-                        ),
-                        spacing="2",
-                        width="100%",
-                        align="center",
-                    ),
-                    spacing="1",
-                    width="100%",
-                ),
-                # Payment Method: Cash on Delivery (COD) Only
-                rx.box(
-                    rx.hstack(
-                        rx.icon("banknote", size=16, color="#34D399"),
-                        rx.vstack(
-                            rx.text("Payment Method", size="1", color="#94A3B8"),
-                            rx.text(
-                                "Cash on Delivery (COD)",
-                                size="2",
-                                weight="bold",
-                                color="white",
+                    # Delivery Location Input (Synced with Onboarding Profile)
+                    rx.vstack(
+                        rx.hstack(
+                            rx.icon("map-pin", size=13, color="#34D399"),
+                            rx.text("Delivery Location *", size="1", weight="bold", color="white"),
+                            rx.spacer(),
+                            rx.button(
+                                "Setup / Edit",
+                                type="button",
+                                size="1",
+                                variant="ghost",
+                                color_scheme="jade",
+                                on_click=[CartState.close_mobile_cart, AuthState.open_onboarding_modal],
+                                cursor="pointer",
                             ),
-                            spacing="0",
-                            align="start",
+                            width="100%",
+                            align="center",
                         ),
-                        rx.spacer(),
-                        rx.badge("COD ONLY", color_scheme="teal", variant="soft", size="1"),
-                        spacing="2",
-                        align="center",
+                        rx.hstack(
+                            rx.input(
+                                name="delivery_location",
+                                placeholder="Enter shipping address or click location icon ->",
+                                value=CartState.delivery_location,
+                                on_change=CartState.set_delivery_location,
+                                width="100%",
+                                size="2",
+                            ),
+                            rx.icon_button(
+                                rx.icon("locate-fixed", size=15),
+                                type="button",
+                                size="2",
+                                variant="soft",
+                                color_scheme="jade",
+                                title="Detect my current location (Requires permission)",
+                                loading=AuthState.is_detecting_location,
+                                on_click=AuthState.request_browser_location,
+                                cursor="pointer",
+                            ),
+                            spacing="2",
+                            width="100%",
+                            align="center",
+                        ),
+                        spacing="1",
                         width="100%",
                     ),
-                    padding="8px 10px",
-                    border_radius="10px",
-                    background="#1B253A",
-                    border="1px solid rgba(52, 211, 153, 0.35)",
-                    width="100%",
-                ),
-                rx.input(
-                    placeholder="Add order note (optional)...",
-                    value=CartState.checkout_notes,
-                    on_change=CartState.set_checkout_notes,
-                    width="100%",
-                    size="2",
-                ),
-                rx.hstack(
-                    rx.text(
-                        f"Total ({CartState.cart_total_items} items)",
+                    # Payment Method: Cash on Delivery (COD) Only
+                    rx.box(
+                        rx.hstack(
+                            rx.icon("banknote", size=16, color="#34D399"),
+                            rx.vstack(
+                                rx.text("Payment Method", size="1", color="#94A3B8"),
+                                rx.text(
+                                    "Cash on Delivery (COD)",
+                                    size="2",
+                                    weight="bold",
+                                    color="white",
+                                ),
+                                spacing="0",
+                                align="start",
+                            ),
+                            rx.spacer(),
+                            rx.badge("COD ONLY", color_scheme="teal", variant="soft", size="1"),
+                            spacing="2",
+                            align="center",
+                            width="100%",
+                        ),
+                        padding="8px 10px",
+                        border_radius="10px",
+                        background="#1B253A",
+                        border="1px solid rgba(52, 211, 153, 0.35)",
+                        width="100%",
+                    ),
+                    rx.input(
+                        name="checkout_notes",
+                        placeholder="Add order note (optional)...",
+                        value=CartState.checkout_notes,
+                        on_change=CartState.set_checkout_notes,
+                        width="100%",
                         size="2",
-                        color="#94A3B8",
                     ),
-                    rx.spacer(),
-                    rx.text(
-                        CartState.cart_grand_total_fmt,
-                        size="5",
-                        weight="bold",
-                        color="#FBBF24",
+                    rx.hstack(
+                        rx.skeleton(
+                            rx.text(
+                                f"Total ({CartState.cart_total_items} items)",
+                                size="2",
+                                color="#94A3B8",
+                            ),
+                            loading=CartState.show_cart_skeleton,
+                        ),
+                        rx.spacer(),
+                        rx.skeleton(
+                            rx.text(
+                                CartState.cart_grand_total_fmt,
+                                size="5",
+                                weight="bold",
+                                color="#FBBF24",
+                            ),
+                            loading=CartState.show_cart_skeleton,
+                        ),
+                        width="100%",
+                        align="center",
                     ),
+                    rx.button(
+                        rx.icon("zap", size=16),
+                        "Place COD Order Now",
+                        type="submit",
+                        width="100%",
+                        size="3",
+                        disabled=CartState.show_cart_skeleton
+                        | CartState.is_cart_empty
+                        | CartState.is_checking_out,
+                        loading=CartState.is_checking_out,
+                        style=rx.cond(
+                            CartState.show_cart_skeleton | CartState.is_cart_empty,
+                            {
+                                "background": "#1E293B",
+                                "color": "#64748B",
+                                "cursor": "not-allowed",
+                            },
+                            {
+                                "background": "linear-gradient(135deg, #6366F1 0%, #8B5CF6 100%)",
+                                "color": "white",
+                                "fontWeight": "bold",
+                                "cursor": "pointer",
+                            },
+                        ),
+                    ),
+                    spacing="2",
                     width="100%",
-                    align="center",
                 ),
-                rx.button(
-                    rx.icon("zap", size=16),
-                    "Place COD Order Now",
-                    width="100%",
-                    size="3",
-                    disabled=CartState.is_cart_empty | CartState.is_checking_out,
-                    loading=CartState.is_checking_out,
-                    style=rx.cond(
-                        CartState.is_cart_empty,
-                        {
-                            "background": "#1E293B",
-                            "color": "#64748B",
-                            "cursor": "not-allowed",
-                        },
-                        {
-                            "background": "linear-gradient(135deg, #6366F1 0%, #8B5CF6 100%)",
-                            "color": "white",
-                            "fontWeight": "bold",
-                            "cursor": "pointer",
-                        },
-                    ),
-                    on_click=CartState.submit_checkout,
-                ),
-                spacing="2",
+                on_submit=CartState.submit_checkout,
                 width="100%",
             ),
             padding_top="10px",
@@ -1384,6 +1540,179 @@ def _mobile_cart_drawer() -> rx.Component:
     )
 
 
+SHOP_SORT_OPTIONS: list[str] = [
+    "Featured",
+    "Newest",
+    "Oldest",
+    "Price: Low to High",
+    "Price: High to Low",
+    "Stock: High to Low",
+]
+
+USER_ORDER_STATUS_FILTERS: list[str] = [
+    "All",
+    "Pending",
+    "Processing",
+    "Completed",
+    "Cancelled",
+]
+
+USER_ORDER_SORT_OPTIONS: list[str] = [
+    "Newest",
+    "Oldest",
+    "Highest Total",
+    "Lowest Total",
+]
+
+
+def _order_receipt_modal() -> rx.Component:
+    """Clean COD Order Confirmation & Receipt modal shown right after checkout or when clicking an order."""
+    o = CartState.receipt_order
+    return rx.dialog.root(
+        rx.dialog.content(
+            rx.vstack(
+                rx.hstack(
+                    rx.box(
+                        rx.icon("circle-check", size=20, color="white"),
+                        padding="10px",
+                        border_radius="12px",
+                        background="linear-gradient(135deg, #10B981 0%, #059669 100%)",
+                    ),
+                    rx.vstack(
+                        rx.dialog.title("Order Receipt", margin="0", size="4", color="white"),
+                        rx.hstack(
+                            rx.text(o["order_number"], size="2", weight="bold", color="#34D399"),
+                            rx.icon_button(
+                                rx.icon("copy", size=12),
+                                size="1",
+                                variant="ghost",
+                                color_scheme="gray",
+                                title="Copy Order #",
+                                on_click=[
+                                    rx.set_clipboard(o["order_number"]),
+                                    rx.toast.success("Order number copied"),
+                                ],
+                                cursor="pointer",
+                            ),
+                            rx.cond(
+                                o["is_new_order"],
+                                rx.badge("NEW", color_scheme="jade", variant="solid", size="1", radius="full"),
+                                rx.fragment(),
+                            ),
+                            spacing="1",
+                            align="center",
+                        ),
+                        rx.hstack(
+                            rx.icon("clock", size=11, color="#64748B"),
+                            rx.text(o["created_at_fmt"], size="1", color="#94A3B8"),
+                            rx.cond(
+                                o["created_at_ago"] != "",
+                                rx.text(
+                                    f"• {o['created_at_ago']}",
+                                    size="1",
+                                    color="#818CF8",
+                                    weight="medium",
+                                ),
+                                rx.fragment(),
+                            ),
+                            spacing="1",
+                            align="center",
+                            wrap="wrap",
+                        ),
+                        spacing="0",
+                        align="start",
+                    ),
+                    rx.spacer(),
+                    order_status_badge(o),
+                    width="100%",
+                    align="center",
+                    spacing="3",
+                ),
+                rx.divider(border_color="#24314A"),
+                rx.vstack(
+                    rx.text("Items", size="1", weight="bold", color="#64748B"),
+                    rx.text(o["items_summary"], size="2", color="white"),
+                    spacing="1",
+                    align="start",
+                    width="100%",
+                ),
+                rx.vstack(
+                    rx.text("Delivery Address", size="1", weight="bold", color="#64748B"),
+                    rx.hstack(
+                        rx.icon("map-pin", size=14, color="#34D399"),
+                        rx.text(o["delivery_location"], size="2", color="#34D399"),
+                        spacing="1",
+                        align="center",
+                    ),
+                    spacing="1",
+                    align="start",
+                    width="100%",
+                ),
+                rx.divider(border_color="#24314A"),
+                rx.hstack(
+                    rx.badge(o["payment_method"], color_scheme="teal", variant="soft", size="2"),
+                    rx.spacer(),
+                    rx.vstack(
+                        rx.text(f"Total ({o['total_items']} items)", size="1", color="#94A3B8"),
+                        rx.text(o["total_amount_fmt"], size="5", weight="bold", color="#FBBF24"),
+                        spacing="0",
+                        align="end",
+                    ),
+                    width="100%",
+                    align="center",
+                ),
+                rx.hstack(
+                    rx.cond(
+                        o["status"] == "Processing",
+                        rx.button(
+                            rx.icon("check-check", size=14),
+                            "Order Received",
+                            color_scheme="jade",
+                            variant="soft",
+                            loading=CartState.completing_order_id == o["id"],
+                            on_click=CartState.confirm_order_received(o["id"]),
+                            cursor="pointer",
+                        ),
+                        rx.fragment(),
+                    ),
+                    rx.spacer(),
+                    rx.dialog.close(
+                        rx.button(
+                            "Close",
+                            variant="outline",
+                            color_scheme="gray",
+                            cursor="pointer",
+                        ),
+                    ),
+                    rx.button(
+                        rx.icon("receipt", size=14),
+                        "View My Orders",
+                        style={
+                            "background": "linear-gradient(135deg, #6366F1 0%, #8B5CF6 100%)",
+                            "color": "white",
+                            "fontWeight": "bold",
+                            "cursor": "pointer",
+                        },
+                        on_click=CartState.view_orders_from_receipt,
+                    ),
+                    align="center",
+                    spacing="2",
+                    wrap="wrap",
+                    width="100%",
+                    padding_top="6px",
+                ),
+                spacing="3",
+                width="100%",
+            ),
+            max_width="450px",
+            width="94vw",
+            style={"background": "#151D2E", "border": "1px solid #2D3D5C"},
+        ),
+        open=CartState.show_receipt_modal,
+        on_open_change=CartState.set_show_receipt_modal,
+    )
+
+
 def _shop_catalog_feed() -> rx.Component:
     """Sticky Search Bar + Category Tabs on top, Promo Carousel below, and Endless 5-Row Product Feed."""
     return rx.vstack(
@@ -1392,47 +1721,79 @@ def _shop_catalog_feed() -> rx.Component:
         # STICKY TOP HEADER: Search Bar & Category Tabs ONLY (stays visible when user scrolls!)
         rx.box(
             rx.vstack(
-                rx.hstack(
+                rx.flex(
                     rx.input(
                         rx.input.slot(rx.icon("search", size=16, color="#818CF8")),
+                        rx.input.slot(
+                            rx.cond(
+                                InventoryState.search_query != "",
+                                rx.icon_button(
+                                    rx.icon("x", size=14),
+                                    size="1",
+                                    variant="ghost",
+                                    color_scheme="gray",
+                                    title="Clear search",
+                                    on_click=InventoryState.clear_search_query,
+                                    cursor="pointer",
+                                ),
+                                rx.fragment(),
+                            ),
+                            side="right",
+                        ),
                         placeholder="Search Nexoria Store products...",
                         value=InventoryState.search_query,
                         on_change=InventoryState.set_search_query,
                         width="100%",
-                        max_width=rx.breakpoints(initial="100%", md="440px"),
+                        max_width=rx.breakpoints(initial="100%", md="420px"),
                         radius="full",
                         size="3",
                     ),
-                    rx.spacer(),
-                    # Medium-laptop Cart Drawer trigger (1024px–1279px where sidebar is docked & cart is drawer)
-                    rx.box(
-                        rx.button(
-                            rx.icon("shopping-bag", size=16),
-                            rx.text("Cart", size="2", weight="bold"),
-                            rx.box(
-                                rx.text(
-                                    CartState.cart_total_items,
-                                    size="1",
-                                    weight="bold",
-                                    color="#070B14",
-                                ),
-                                padding_x="7px",
-                                padding_y="1px",
-                                border_radius="999px",
-                                background="#34D399",
-                            ),
+                    rx.hstack(
+                        rx.select(
+                            SHOP_SORT_OPTIONS,
+                            value=InventoryState.shop_sort_by,
+                            on_change=InventoryState.set_shop_sort_by,
                             size="2",
-                            variant="soft",
-                            color_scheme="indigo",
-                            on_click=CartState.toggle_mobile_cart,
-                            cursor="pointer",
                         ),
-                        display=rx.breakpoints(initial="none", lg="flex", xl="none"),
-                        flex_shrink="0",
+                        rx.spacer(),
+                        # Medium-laptop Cart Drawer trigger (1024px–1279px where sidebar is docked & cart is drawer)
+                        rx.box(
+                            rx.button(
+                                rx.icon("shopping-bag", size=16),
+                                rx.text("Cart", size="2", weight="bold"),
+                                rx.skeleton(
+                                    rx.box(
+                                        rx.text(
+                                            CartState.cart_total_items,
+                                            size="1",
+                                            weight="bold",
+                                            color="#070B14",
+                                        ),
+                                        padding_x="7px",
+                                        padding_y="1px",
+                                        border_radius="999px",
+                                        background="#34D399",
+                                    ),
+                                    loading=CartState.show_cart_skeleton,
+                                ),
+                                size="2",
+                                variant="soft",
+                                color_scheme="indigo",
+                                on_click=CartState.toggle_mobile_cart,
+                                cursor="pointer",
+                            ),
+                            display=rx.breakpoints(initial="none", lg="flex", xl="none"),
+                            flex_shrink="0",
+                        ),
+                        width=rx.breakpoints(initial="100%", md="auto"),
+                        flex=rx.breakpoints(initial="none", md="1"),
+                        align="center",
+                        spacing="3",
                     ),
+                    direction=rx.breakpoints(initial="column", md="row"),
+                    align=rx.breakpoints(initial="stretch", md="center"),
+                    gap="3",
                     width="100%",
-                    align="center",
-                    spacing="3",
                 ),
                 rx.hstack(
                     rx.foreach(CATEGORIES, _category_pill),
@@ -1460,68 +1821,67 @@ def _shop_catalog_feed() -> rx.Component:
             _marketing_promo_carousel(),
             # 2 Auto-Play Product Promotional Videos with Pause/Play Button
             _product_promo_videos_section(),
-            # Endless Product Cards Grid (5 rows = 15 items per batch)
+            # Endless Product Cards Grid (Skeletons on initial load + 3 skeletons on Load More)
             rx.cond(
-                InventoryState.endless_shop_items.length() > 0,
-                rx.vstack(
-                    rx.grid(
-                        rx.foreach(InventoryState.endless_shop_items, _nexoria_product_card),
-                        columns=rx.breakpoints(initial="1", sm="2", lg="2", xl="3"),
+                InventoryState.show_initial_skeleton,
+                product_grid_skeleton(6),
+                rx.cond(
+                    InventoryState.endless_shop_items.length() > 0,
+                    rx.vstack(
+                        rx.grid(
+                            rx.foreach(InventoryState.endless_shop_items, _nexoria_product_card),
+                            columns=rx.breakpoints(initial="1", sm="2", lg="2", xl="3"),
+                            spacing="4",
+                            width="100%",
+                        ),
+                        # Endless Scroll Sentinel & Scoped Batch Skeletons after every 5 rows
+                        rx.box(
+                            rx.vstack(
+                                rx.cond(
+                                    InventoryState.is_loading_more_shop,
+                                    product_grid_skeleton(3),
+                                    rx.box(height="12px"),
+                                ),
+                                rx.button(
+                                    "Load More",
+                                    id="nexoria-load-more-trigger",
+                                    on_click=InventoryState.load_more_for_you_items,
+                                    disabled=InventoryState.is_loading_more_shop,
+                                    style={
+                                        "opacity": "0",
+                                        "height": "1px",
+                                        "padding": "0",
+                                        "pointerEvents": "none",
+                                    },
+                                ),
+                                align="center",
+                                spacing="1",
+                                width="100%",
+                            ),
+                            id="nexoria-endless-sentinel",
+                            width="100%",
+                            padding_y="12px",
+                        ),
                         spacing="4",
                         width="100%",
                     ),
-                    # Endless Scroll Sentinel & Loading Spinner after every 5 rows
                     rx.center(
                         rx.vstack(
-                            rx.cond(
-                                InventoryState.is_loading_more_shop,
-                                rx.hstack(
-                                    rx.spinner(size="3", color="#6366F1"),
-                                    rx.text(
-                                        "Loading more Nexoria deals...",
-                                        size="2",
-                                        weight="bold",
-                                        color="#34D399",
-                                    ),
-                                    spacing="3",
-                                    align="center",
-                                    padding_y="16px",
-                                ),
-                                rx.box(height="12px"),
-                            ),
+                            rx.icon("package-x", size=40, color="#334155"),
+                            rx.text("No products found", weight="bold", color="white"),
                             rx.button(
-                                "Load More",
-                                id="nexoria-load-more-trigger",
-                                on_click=InventoryState.load_more_for_you_items,
-                                disabled=InventoryState.is_loading_more_shop,
-                                style={"opacity": "0", "height": "1px", "padding": "0", "pointerEvents": "none"},
+                                "View All",
+                                size="2",
+                                variant="soft",
+                                color_scheme="indigo",
+                                on_click=InventoryState.reset_filters,
                             ),
+                            spacing="2",
                             align="center",
-                            spacing="1",
+                            padding="48px",
                         ),
-                        id="nexoria-endless-sentinel",
                         width="100%",
-                        padding_y="12px",
                     ),
-                    spacing="4",
-                    width="100%",
-                ),
-                rx.center(
-                    rx.vstack(
-                        rx.icon("package-x", size=40, color="#334155"),
-                        rx.text("No products found", weight="bold", color="white"),
-                        rx.button(
-                            "View All",
-                            size="2",
-                            variant="soft",
-                            color_scheme="indigo",
-                            on_click=InventoryState.reset_filters,
-                        ),
-                        spacing="2",
-                        align="center",
-                        padding="48px",
-                    ),
-                    width="100%",
                 ),
             ),
             padding_x=rx.breakpoints(initial="14px", sm="18px", md="24px"),
@@ -1535,21 +1895,130 @@ def _shop_catalog_feed() -> rx.Component:
     )
 
 
+def _order_step_dot(label: str, reached: rx.Var[bool]) -> rx.Component:
+    return rx.hstack(
+        rx.box(
+            width="8px",
+            height="8px",
+            border_radius="999px",
+            background=rx.cond(reached, "#34D399", "#334155"),
+        ),
+        rx.text(
+            label,
+            size="1",
+            weight=rx.cond(reached, "bold", "regular"),
+            color=rx.cond(reached, "#E2E8F0", "#64748B"),
+        ),
+        spacing="1",
+        align="center",
+    )
+
+
+def _order_progress_stepper(order: OrderRecord) -> rx.Component:
+    """Clean 3-step visual COD fulfillment tracker (Placed -> Preparing -> Delivered)."""
+    s = order["status"]
+    step1 = True
+    step2 = (s == "Processing") | (s == "Completed")
+    step3 = s == "Completed"
+    return rx.cond(
+        s != "Cancelled",
+        rx.hstack(
+            _order_step_dot("Placed", step1),
+            rx.box(
+                width="20px",
+                height="2px",
+                background=rx.cond(step2, "#34D399", "#24314A"),
+                border_radius="999px",
+            ),
+            _order_step_dot("Preparing", step2),
+            rx.box(
+                width="20px",
+                height="2px",
+                background=rx.cond(step3, "#34D399", "#24314A"),
+                border_radius="999px",
+            ),
+            _order_step_dot("Delivered", step3),
+            spacing="2",
+            align="center",
+            wrap="wrap",
+            padding_top="4px",
+        ),
+        rx.fragment(),
+    )
+
+
+def _user_order_filter_pill(label: str) -> rx.Component:
+    selected = CartState.user_order_status_filter == label
+    return rx.button(
+        label,
+        size="1",
+        radius="full",
+        variant=rx.cond(selected, "solid", "soft"),
+        color_scheme="indigo",
+        on_click=CartState.set_user_order_status_filter(label),
+        cursor="pointer",
+    )
+
+
 def _user_order_card(order: OrderRecord) -> rx.Component:
+    is_cancelling_this = CartState.cancelling_order_id == order["id"]
+    is_completing_this = CartState.completing_order_id == order["id"]
+    is_order_busy = is_cancelling_this | is_completing_this
+    status_changed = InventoryState.order_status_changed_ids.contains(order["id"])
     return rx.box(
         rx.flex(
             rx.vstack(
                 rx.hstack(
-                    rx.text(order["order_number"], weight="bold", size="3", color="#34D399"),
-                    order_status_badge(order),
+                    rx.text(
+                        order["order_number"],
+                        weight="bold",
+                        size="3",
+                        color="#34D399",
+                        cursor="pointer",
+                        _hover={"text_decoration": "underline"},
+                        on_click=CartState.open_order_receipt(order),
+                    ),
+                    rx.cond(
+                        order["is_new_order"],
+                        rx.badge("NEW", color_scheme="jade", variant="solid", size="1", radius="full"),
+                        rx.fragment(),
+                    ),
+                    rx.skeleton(
+                        rx.box(
+                            order_status_badge(order),
+                            display="inline-flex",
+                            border_radius="999px",
+                            box_shadow=rx.cond(
+                                status_changed, "0 0 0 2px rgba(52, 211, 153, 0.75)", "none"
+                            ),
+                            transition="box-shadow 0.2s ease",
+                        ),
+                        loading=is_order_busy,
+                    ),
                     rx.badge(
                         order["payment_method"],
                         color_scheme="teal",
                         variant="soft",
                         size="1",
                     ),
-                    rx.text(order["created_at_fmt"], size="1", color="#64748B"),
                     spacing="2",
+                    align="center",
+                    wrap="wrap",
+                ),
+                rx.hstack(
+                    rx.icon("clock", size=12, color="#64748B"),
+                    rx.text(order["created_at_fmt"], size="1", color="#94A3B8"),
+                    rx.cond(
+                        order["created_at_ago"] != "",
+                        rx.text(
+                            f"• {order['created_at_ago']}",
+                            size="1",
+                            color="#818CF8",
+                            weight="medium",
+                        ),
+                        rx.fragment(),
+                    ),
+                    spacing="1",
                     align="center",
                     wrap="wrap",
                 ),
@@ -1565,6 +2034,7 @@ def _user_order_card(order: OrderRecord) -> rx.Component:
                     spacing="1",
                     align="center",
                 ),
+                _order_progress_stepper(order),
                 rx.cond(
                     order["notes"] != "",
                     rx.text(order["notes"], size="1", color="#94A3B8"),
@@ -1578,17 +2048,89 @@ def _user_order_card(order: OrderRecord) -> rx.Component:
             rx.vstack(
                 rx.text(f"{order['total_items']} items", size="1", color="#94A3B8"),
                 rx.text(order["total_amount_fmt"], size="4", weight="bold", color="#FBBF24"),
-                rx.cond(
-                    order["status"] == "Pending",
-                    rx.button(
-                        rx.icon("ban", size=12),
-                        "Cancel Order",
-                        size="1",
-                        variant="soft",
-                        color_scheme="red",
-                        loading=CartState.is_cancelling_order,
-                        on_click=CartState.cancel_user_order(order["id"]),
-                        cursor="pointer",
+                rx.match(
+                    order["status"],
+                    (
+                        "Pending",
+                        rx.button(
+                            rx.icon("ban", size=12),
+                            "Cancel Order",
+                            size="1",
+                            variant="soft",
+                            color_scheme="red",
+                            loading=is_cancelling_this,
+                            disabled=is_cancelling_this,
+                            on_click=CartState.cancel_user_order(order["id"]),
+                            cursor="pointer",
+                        ),
+                    ),
+                    (
+                        "Processing",
+                        rx.vstack(
+                            rx.badge(
+                                rx.hstack(
+                                    rx.icon("truck", size=11),
+                                    rx.text("Preparing COD"),
+                                    spacing="1",
+                                    align="center",
+                                ),
+                                color_scheme="blue",
+                                variant="soft",
+                                size="1",
+                            ),
+                            rx.button(
+                                rx.icon("check-check", size=12),
+                                "Order Received",
+                                size="1",
+                                variant="solid",
+                                color_scheme="jade",
+                                loading=is_completing_this,
+                                disabled=is_completing_this,
+                                on_click=CartState.confirm_order_received(order["id"]),
+                                cursor="pointer",
+                            ),
+                            spacing="1",
+                            align=rx.breakpoints(initial="start", sm="end"),
+                        ),
+                    ),
+                    (
+                        "Completed",
+                        rx.vstack(
+                            rx.badge(
+                                rx.hstack(
+                                    rx.icon("shield-check", size=11),
+                                    rx.text("Delivered"),
+                                    spacing="1",
+                                    align="center",
+                                ),
+                                color_scheme="green",
+                                variant="soft",
+                                size="1",
+                            ),
+                            rx.button(
+                                rx.icon("rotate-ccw", size=12),
+                                "Reorder",
+                                size="1",
+                                variant="soft",
+                                color_scheme="jade",
+                                on_click=CartState.reorder_from_past_order(order["id"]),
+                                cursor="pointer",
+                            ),
+                            spacing="1",
+                            align=rx.breakpoints(initial="start", sm="end"),
+                        ),
+                    ),
+                    (
+                        "Cancelled",
+                        rx.button(
+                            rx.icon("rotate-ccw", size=12),
+                            "Reorder",
+                            size="1",
+                            variant="soft",
+                            color_scheme="indigo",
+                            on_click=CartState.reorder_from_past_order(order["id"]),
+                            cursor="pointer",
+                        ),
                     ),
                     rx.fragment(),
                 ),
@@ -1619,17 +2161,20 @@ def _user_orders_feed() -> rx.Component:
                 rx.button(
                     rx.icon("shopping-bag", size=16),
                     rx.text("Cart", size="2", weight="bold"),
-                    rx.box(
-                        rx.text(
-                            CartState.cart_total_items,
-                            size="1",
-                            weight="bold",
-                            color="#070B14",
+                    rx.skeleton(
+                        rx.box(
+                            rx.text(
+                                CartState.cart_total_items,
+                                size="1",
+                                weight="bold",
+                                color="#070B14",
+                            ),
+                            padding_x="7px",
+                            padding_y="1px",
+                            border_radius="999px",
+                            background="#34D399",
                         ),
-                        padding_x="7px",
-                        padding_y="1px",
-                        border_radius="999px",
-                        background="#34D399",
+                        loading=CartState.show_cart_skeleton,
                     ),
                     size="2",
                     variant="soft",
@@ -1642,28 +2187,50 @@ def _user_orders_feed() -> rx.Component:
             width="100%",
             align="center",
         ),
-        rx.cond(
-            CartState.paginated_user_orders.length() > 0,
-            rx.vstack(
-                rx.foreach(CartState.paginated_user_orders, _user_order_card),
-                pagination_bar(
-                    CartState.user_order_page,
-                    CartState.user_order_total_pages,
-                    CartState.prev_user_order_page,
-                    CartState.next_user_order_page,
-                ),
-                spacing="3",
-                width="100%",
+        rx.flex(
+            rx.hstack(
+                rx.foreach(USER_ORDER_STATUS_FILTERS, _user_order_filter_pill),
+                spacing="2",
+                wrap="wrap",
             ),
-            rx.center(
+            rx.select(
+                USER_ORDER_SORT_OPTIONS,
+                value=CartState.user_order_sort_by,
+                on_change=CartState.set_user_order_sort_by,
+                size="2",
+            ),
+            direction=rx.breakpoints(initial="column", sm="row"),
+            justify="between",
+            align=rx.breakpoints(initial="stretch", sm="center"),
+            gap="3",
+            width="100%",
+        ),
+        rx.cond(
+            CartState.show_orders_skeleton,
+            orders_feed_skeleton(3),
+            rx.cond(
+                CartState.paginated_user_orders.length() > 0,
                 rx.vstack(
-                    rx.icon("receipt", size=40, color="#334155"),
-                    rx.text("No orders yet", weight="bold", color="white"),
-                    spacing="2",
-                    align="center",
-                    padding="48px",
+                    rx.foreach(CartState.paginated_user_orders, _user_order_card),
+                    pagination_bar(
+                        CartState.user_order_page,
+                        CartState.user_order_total_pages,
+                        CartState.prev_user_order_page,
+                        CartState.next_user_order_page,
+                    ),
+                    spacing="3",
+                    width="100%",
                 ),
-                width="100%",
+                rx.center(
+                    rx.vstack(
+                        rx.icon("receipt", size=40, color="#334155"),
+                        rx.text("No orders yet", weight="bold", color="white"),
+                        spacing="2",
+                        align="center",
+                        padding="48px",
+                    ),
+                    width="100%",
+                ),
             ),
         ),
         padding=rx.breakpoints(initial="14px", sm="20px", md="24px"),
@@ -1681,28 +2248,8 @@ def _user_shop_shell() -> rx.Component:
         _mobile_cart_drawer(),
         nexoria_sidebar("shop"),
         _user_onboarding_modal(),
+        _order_receipt_modal(),
         rx.box(
-            rx.cond(
-                InventoryState.is_loading,
-                rx.box(
-                    rx.hstack(
-                        rx.spinner(size="2", color="#6366F1"),
-                        rx.text(
-                            "Loading live Nexoria Store catalog...",
-                            size="2",
-                            weight="bold",
-                            color="#34D399",
-                        ),
-                        spacing="2",
-                        align="center",
-                    ),
-                    padding="10px 24px",
-                    background="rgba(99, 102, 241, 0.14)",
-                    border_bottom="1px solid rgba(99, 102, 241, 0.32)",
-                    width="100%",
-                ),
-                rx.fragment(),
-            ),
             rx.cond(
                 CartState.shop_active_tab == "catalog",
                 _shop_catalog_feed(),

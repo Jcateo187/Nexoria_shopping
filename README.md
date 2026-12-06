@@ -4,39 +4,46 @@ A full-stack **Python Reflex (`rx`)** web application integrated with **Supabase
 
 ---
 
-## Core Architecture & Rubric Coverage
+## Complete System Flow & Rubric Coverage
 
 1. **Authentication & Role Control (`/20 pts`)**
-   - Full **Admin** (`admin`) and **User** (`user`) roles stored in Supabase PostgREST (`public.users`).
-   - **Session Tokens** (`sess_...`) generated cryptographically on login/registration, persisted in Supabase PostgREST (`public.sessions`) with 24-hour UTC expiration, and stored per-tab in browser `SessionStorage` so Admin and User sessions can be tested side-by-side.
-   - **Strict Route Security**: `admin_route_guard` on `/admin` and `authenticated_route_guard` on `/shop` block unauthorized view rendering with zero flash/state leak, while `on_load` and server-side mutation guards verify the active session token against Supabase PostgREST.
+   - Role-based **Admin** (`admin`) and **User** (`user`) accounts persisted in Supabase (`public.users`), with Show/Hide password toggles and Enter-key submission.
+   - **Database-Backed Admin Sign-Up PIN** stored in `public.app_settings` (`admin_signup_pin`), verified live on `/admin-signup` and updatable from the Admin Dashboard.
+   - **Session Tokens** (`sess_...`) persisted in `public.sessions` (24-hour UTC expiry) and stored per-tab in `SessionStorage` so Admin and User roles can be tested side-by-side.
+   - **Strict Route Guards**: `admin_route_guard` on `/admin` and `authenticated_route_guard` on `/shop` block unauthorized rendering with zero state leak, and logging out clears per-account cart/order state cleanly.
 
-2. **Admin Inventory CRUD & Dynamic Stock Tagging (`/25 pts`)**
-   - Complete **Create, Read, Update, and Delete (CRUD)** operations via Supabase PostgREST (`public.inventory_items`).
-   - Inline quick-stock adjustment controls (`-1`, `+1`, `+10`) and Active/Archived visibility toggle.
-   - **Dynamic Stock Tagging** automatically classifies every item based on configurable thresholds:
+2. **Admin Inventory CRUD, Product Archive & Dynamic Stock Tagging (`/25 pts`)**
+   - Complete **Create, Read, Update, Archive, Restore, and Permanent Delete** workflow via `public.inventory_items` with local image file upload and smart SKU auto-generation.
+   - Inline quick-stock adjustment controls (`-1`, `+1`, `+10`) and one-click **CSV Export** for Inventory and Orders.
+   - **Product Archive Tab**: Archiving removes products from the active warehouse KPIs, storefront, promo deals, and active shopper carts without losing order history; items can be restored anytime or permanently deleted.
+   - **Dynamic Stock Tagging**:
      - **Out of Stock** (`stock == 0`) — Red badge
      - **Low Stock** (`0 < stock <= low_stock_threshold`) — Amber badge
      - **Optimal Stock** (`low_stock_threshold < stock < over_stock_threshold`) — Teal badge
      - **Over-Stock** (`stock >= over_stock_threshold`) — Purple badge
 
-3. **User Cart & Checkout (`/20 pts`)**
-   - Filterable product catalog showing live stock quantities and dynamic stock tags.
-   - Interactive Shopping Cart with quantity steppers (`-1` / `+1` bounded by available stock), item removal, cart clear, and **live cost totals**.
-   - **Order Checkout** validates live stock in Supabase PostgREST, decrements inventory stock atomically, records the order (`public.orders`) and line items (`public.order_items`), and resets cart state cleanly.
+3. **User Storefront, Persistent Carts & COD Checkout (`/20 pts`)**
+   - Responsive storefront (phone, tablet, laptop, desktop) with sticky search, category tabs, price/stock sorting, promo carousel, video deals, and clickable Product Detail modal.
+   - **Persistent Unchecked-Out Carts (`public.user_cart_items`)**: Shoppers' carts persist across page reloads and re-logins, automatically syncing with live stock and pruning archived/sold-out items.
+   - **Admin Active Carts Tracking**: Admin's **Active Carts** tab displays shoppers who have added items to their cart without checking out yet (shopper info, cart items, quantity, estimated total) and automatically removes them once they place an order.
+   - **Atomic COD Checkout**: Validates live stock & active status, deducts stock (with automatic rollback on failure), creates `public.orders` + `public.order_items`, clears the saved cart, and displays an **Order Receipt Modal**.
+   - **My Orders**: Visual 3-step progress tracker (`Placed → Preparing → Delivered`), status filter pills, clickable receipts, shopper cancellation while `Pending`, and one-click **Reorder**.
 
-4. **Real-Time Sync & Stock Update (`/15 pts`)**
-   - Cross-tab background synchronization (`InventoryState.start_realtime_sync`) automatically updates Admin stock quantities, dynamic stock tags, KPI metrics, and the Admin Order Management table within ~2 seconds of any user checkout—no manual page refresh required.
-   - Admin order status transitions (`Pending` → `Processing` → `Completed` / `Cancelled`) automatically restore inventory stock if an order is cancelled.
+4. **Real-Time WebSocket Sync & Organized Order Lifecycle (`/15 pts`)**
+   - Direct server-to-client WebSocket fan-out (`broadcast_live_update` in `state/sync_bus.py`) using Reflex's native `EventNamespace` & `app.modify_state` pushes exact field-level updates to all other open tabs in milliseconds (even after reconnects/reloads).
+   - **Strict COD Order Flow**: `Pending → Processing → Completed (Finalized)` or `Cancelled` (auto-restoring stock), with `Cancelled → Pending` reopening validated against live stock & active status, Admin order search, order detail modal, and delete confirmation.
+   - Accurate Admin KPIs separating **Collected Revenue (`Completed`)** from **Pending COD (`Pending + Processing`)**, with clickable KPI filter shortcuts.
 
-5. **Reflex Code Architecture (`/10 pts`)**
-   - Modular separation of concerns across `models.py`, `services/supabase_client.py`, `state/` (`auth_state.py`, `inventory_state.py`, `cart_state.py`, `sync_bus.py`), `components/` (`navbar.py`, `guards.py`, `badges.py`, `inventory_modals.py`), and `pages/` (`login.py`, `admin_dashboard.py`, `user_shop.py`).
+5. **Reflex Code Architecture & UI/UX (`/20 pts`)**
+   - Modular separation across `models.py`, `services/supabase_client.py`, `state/` (`auth_state.py`, `inventory_state.py`, `cart_state.py`, `sync_bus.py`), `components/` (`navbar.py`, `guards.py`, `badges.py`, `inventory_modals.py`, `skeletons.py`), and `pages/` (`login.py`, `admin_dashboard.py`, `user_shop.py`).
+   - Radix skeleton loading on initial fetches and load-more batches, strict field-only live highlights, and full Enter-key form submission.
 
 ---
 
 ## Quick Start
 
-### 1. Provision / Verify Supabase Database & PostgREST Endpoints
+### 1. Apply Supabase Schema Update (for Persistent Carts & DB Admin PIN)
+Run [`supabase_schema_update.sql`](supabase_schema_update.sql) in **Supabase Dashboard → SQL Editor**, or run:
 ```powershell
 $env:SUPABASE_DB_PASSWORD="your_supabase_db_password"
 python setup_supabase.py
@@ -52,14 +59,12 @@ Then open `http://localhost:3000` in your browser.
 
 ## Production Deployment on Render (All-in-One Free HTTPS Hosting)
 
-This repository includes an optimized single-port [`Dockerfile`](Dockerfile) and [`render.yaml`](render.yaml) that pre-builds the **Nexoria** production frontend during Docker build and serves **both the frontend UI and the Python WebSocket backend from a single HTTPS Render URL** (using your existing Supabase database):
+This repository includes an optimized single-port [`Dockerfile`](Dockerfile) and [`render.yaml`](render.yaml) that pre-builds the **Nexoria** production frontend during Docker build and serves **both the frontend UI and the Python WebSocket backend from a single HTTPS Render URL**:
 
 1. Go to **[Render Dashboard](https://dashboard.render.com)** and sign in with GitHub.
 2. Click **New +** → **Blueprint** (or **Web Service** → select **`Jcateo187/Nexoria_shopping`**).
-3. Render automatically reads [`render.yaml`](render.yaml) (`region: singapore`, `plan: free`, `healthCheckPath: /ping`) and builds [`Dockerfile`](Dockerfile).
-4. Click **Apply / Deploy** and open your live **`https://nexoria-store.onrender.com`** URL!
-
-*(Optional: If you prefer hosting the static frontend on Vercel separately, [`vercel.json`](vercel.json) is also included — just set `API_URL` on Vercel to your Render service URL.)*
+3. Render reads [`render.yaml`](render.yaml) (`region: singapore`, `plan: free`, `healthCheckPath: /ping`) and builds [`Dockerfile`](Dockerfile).
+4. Click **Apply / Deploy** and open your live **`https://nexoria-store.onrender.com`** URL.
 
 ### Demo Credentials
 | Role | Username | Email | Password | Target Route |

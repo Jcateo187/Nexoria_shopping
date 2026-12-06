@@ -52,6 +52,7 @@ def _nav_button(
     is_active: rx.Var[bool] | bool,
     on_click_handler,
     badge_val: rx.Var[int] | None = None,
+    badge_loading: rx.Var[bool] | bool = False,
 ) -> rx.Component:
     return rx.box(
         rx.hstack(
@@ -69,12 +70,15 @@ def _nav_button(
             rx.spacer(),
             rx.cond(
                 badge_val is not None,
-                rx.box(
-                    rx.text(badge_val, size="1", weight="bold", color="white"),
-                    padding_x="8px",
-                    padding_y="1px",
-                    border_radius="999px",
-                    background=rx.cond(is_active, "#6366F1", "#24314A"),
+                rx.skeleton(
+                    rx.box(
+                        rx.text(badge_val, size="1", weight="bold", color="white"),
+                        padding_x="8px",
+                        padding_y="1px",
+                        border_radius="999px",
+                        background=rx.cond(is_active, "#6366F1", "#24314A"),
+                    ),
+                    loading=badge_loading,
                 ),
                 rx.fragment(),
             ),
@@ -150,7 +154,7 @@ def _sidebar_inner_content(context: str = "shop", is_drawer: bool = False) -> rx
             align="center",
         ),
         rx.divider(border_color="#1E293B"),
-        # Navigation Links (Admin strictly shows Inventory and Orders only)
+        # Navigation Links (Admin shows Active Inventory, Product Archive, and Orders)
         rx.cond(
             is_admin_ctx,
             rx.vstack(
@@ -167,7 +171,16 @@ def _sidebar_inner_content(context: str = "shop", is_drawer: bool = False) -> rx
                     "Inventory",
                     InventoryState.admin_active_tab == "inventory",
                     InventoryState.set_admin_active_tab("inventory"),
-                    InventoryState.total_sku_count,
+                    InventoryState.active_sku_count,
+                    InventoryState.show_initial_skeleton,
+                ),
+                _nav_button(
+                    "archive",
+                    "Archive",
+                    InventoryState.admin_active_tab == "archive",
+                    InventoryState.set_admin_active_tab("archive"),
+                    InventoryState.archived_sku_count,
+                    InventoryState.show_initial_skeleton,
                 ),
                 _nav_button(
                     "shopping-bag",
@@ -175,6 +188,15 @@ def _sidebar_inner_content(context: str = "shop", is_drawer: bool = False) -> rx
                     InventoryState.admin_active_tab == "orders",
                     InventoryState.set_admin_active_tab("orders"),
                     InventoryState.total_orders_count,
+                    InventoryState.show_initial_skeleton,
+                ),
+                _nav_button(
+                    "shopping-cart",
+                    "Active Carts",
+                    InventoryState.admin_active_tab == "carts",
+                    InventoryState.set_admin_active_tab("carts"),
+                    InventoryState.active_carts_count,
+                    InventoryState.show_initial_skeleton,
                 ),
                 spacing="2",
                 width="100%",
@@ -201,6 +223,7 @@ def _sidebar_inner_content(context: str = "shop", is_drawer: bool = False) -> rx
                     CartState.shop_active_tab == "orders",
                     shop_orders_click,
                     CartState.user_orders.length(),
+                    CartState.show_orders_skeleton,
                 ),
                 spacing="2",
                 width="100%",
@@ -288,6 +311,20 @@ def _sidebar_inner_content(context: str = "shop", is_drawer: bool = False) -> rx
                     ),
                     rx.fragment(),
                 ),
+                rx.cond(
+                    is_admin_ctx,
+                    rx.button(
+                        rx.icon("key-round", size=14),
+                        "Admin Sign-Up PIN",
+                        width="100%",
+                        size="2",
+                        variant="outline",
+                        color_scheme="gray",
+                        on_click=InventoryState.open_admin_pin_modal,
+                        cursor="pointer",
+                    ),
+                    rx.fragment(),
+                ),
                 rx.button(
                     rx.icon("log-out", size=15),
                     "Log Out",
@@ -349,27 +386,77 @@ def mobile_top_navbar(context: str = "shop") -> rx.Component:
             rx.spacer(),
             rx.cond(
                 is_admin_ctx,
-                rx.button(
-                    rx.icon("plus", size=15),
-                    "Add",
-                    size="2",
-                    style={
-                        "background": "linear-gradient(135deg, #6366F1 0%, #8B5CF6 100%)",
-                        "color": "white",
-                        "fontWeight": "bold",
-                        "cursor": "pointer",
-                    },
-                    on_click=InventoryState.open_create_modal,
+                rx.hstack(
+                    rx.box(
+                        rx.icon_button(
+                            rx.icon("trash-2", size=16),
+                            size="2",
+                            variant=rx.cond(
+                                InventoryState.admin_active_tab == "trash", "solid", "soft"
+                            ),
+                            color_scheme=rx.cond(
+                                InventoryState.admin_active_tab == "trash", "red", "gray"
+                            ),
+                            title="Trash",
+                            on_click=InventoryState.open_trash_view,
+                            cursor="pointer",
+                        ),
+                        rx.cond(
+                            InventoryState.total_trash_count > 0,
+                            rx.box(
+                                rx.text(
+                                    InventoryState.total_trash_count,
+                                    font_size="10px",
+                                    weight="bold",
+                                    color="white",
+                                    line_height="1",
+                                ),
+                                position="absolute",
+                                top="-5px",
+                                right="-5px",
+                                padding_x="5px",
+                                padding_y="2px",
+                                border_radius="999px",
+                                background="#EF4444",
+                                border="1px solid #0F1624",
+                                pointer_events="none",
+                            ),
+                            rx.fragment(),
+                        ),
+                        position="relative",
+                    ),
+                    rx.button(
+                        rx.icon("plus", size=15),
+                        "Add",
+                        size="2",
+                        style={
+                            "background": "linear-gradient(135deg, #6366F1 0%, #8B5CF6 100%)",
+                            "color": "white",
+                            "fontWeight": "bold",
+                            "cursor": "pointer",
+                        },
+                        on_click=InventoryState.open_create_modal,
+                    ),
+                    spacing="2",
+                    align="center",
                 ),
                 rx.button(
                     rx.icon("shopping-bag", size=16),
                     rx.text("Cart", size="2", weight="bold"),
-                    rx.box(
-                        rx.text(CartState.cart_total_items, size="1", weight="bold", color="#070B14"),
-                        padding_x="7px",
-                        padding_y="1px",
-                        border_radius="999px",
-                        background="#34D399",
+                    rx.skeleton(
+                        rx.box(
+                            rx.text(
+                                CartState.cart_total_items,
+                                size="1",
+                                weight="bold",
+                                color="#070B14",
+                            ),
+                            padding_x="7px",
+                            padding_y="1px",
+                            border_radius="999px",
+                            background="#34D399",
+                        ),
+                        loading=CartState.show_cart_skeleton,
                     ),
                     size="2",
                     variant="soft",

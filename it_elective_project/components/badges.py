@@ -70,11 +70,15 @@ def stock_status_badge(item: InventoryItem) -> rx.Component:
 
 
 def item_active_badge(item: InventoryItem) -> rx.Component:
-    """Render Active or Archived visibility badge."""
+    """Render Active, Archived, or Trashed visibility badge."""
     return rx.cond(
-        item["is_active"],
-        rx.badge("Active", color_scheme="green", variant="surface", radius="full", size="1"),
-        rx.badge("Archived", color_scheme="gray", variant="surface", radius="full", size="1"),
+        item["is_trashed"],
+        rx.badge("Trashed", color_scheme="red", variant="surface", radius="full", size="1"),
+        rx.cond(
+            item["is_active"],
+            rx.badge("Active", color_scheme="green", variant="surface", radius="full", size="1"),
+            rx.badge("Archived", color_scheme="gray", variant="surface", radius="full", size="1"),
+        ),
     )
 
 

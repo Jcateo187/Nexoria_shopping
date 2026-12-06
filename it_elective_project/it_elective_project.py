@@ -37,7 +37,6 @@ app.add_page(
     on_load=[
         AuthState.guard_admin_route,
         InventoryState.load_inventory_and_orders,
-        InventoryState.start_realtime_sync,
     ],
 )
 
@@ -47,8 +46,6 @@ app.add_page(
     title="Nexoria Store",
     on_load=[
         AuthState.guard_user_route,
-        InventoryState.load_inventory_and_orders,
-        CartState.load_user_orders,
-        InventoryState.start_realtime_sync,
+        CartState.load_shop_session,
     ],
 )

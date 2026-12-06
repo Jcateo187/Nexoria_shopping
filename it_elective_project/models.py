@@ -46,9 +46,11 @@ class InventoryItem(TypedDict):
     low_stock_threshold: int
     over_stock_threshold: int
     is_active: bool
+    is_trashed: bool
     status_label: str
     stock_tag: str
     stock_color: str
+    created_at: str
     updated_at: str
 
 
@@ -101,4 +103,22 @@ class OrderRecord(TypedDict):
     notes: str
     created_at: str
     created_at_fmt: str
+    created_at_ago: str
+    is_new_order: bool
+    is_trashed: bool
     items_summary: str
+
+
+class ActiveCartSummary(TypedDict):
+    """Summary of a shopper's active cart (added to cart, not yet checked out) for Admin view."""
+
+    user_id: str
+    username: str
+    full_name: str
+    email: str
+    delivery_location: str
+    total_items: int
+    total_amount: float
+    total_amount_fmt: str
+    items_summary: str
+    updated_at_fmt: str

@@ -7,145 +7,183 @@ from it_elective_project.state.auth_state import AuthState
 
 
 def _login_form() -> rx.Component:
-    return rx.vstack(
+    return rx.form(
         rx.vstack(
-            rx.text("Username or Email", size="2", weight="medium", color="#E2E8F0"),
-            rx.input(
-                placeholder="Username or email",
-                value=AuthState.login_identifier,
-                on_change=AuthState.set_login_identifier,
-                size="3",
+            rx.vstack(
+                rx.text("Username or Email", size="2", weight="medium", color="#E2E8F0"),
+                rx.input(
+                    name="login_identifier",
+                    placeholder="Username or email",
+                    value=AuthState.login_identifier,
+                    on_change=AuthState.set_login_identifier,
+                    size="3",
+                    width="100%",
+                ),
+                spacing="1",
                 width="100%",
             ),
-            spacing="1",
-            width="100%",
-        ),
-        rx.vstack(
-            rx.text("Password", size="2", weight="medium", color="#E2E8F0"),
-            rx.input(
-                type="password",
-                placeholder="Password",
-                value=AuthState.login_password,
-                on_change=AuthState.set_login_password,
-                size="3",
+            rx.vstack(
+                rx.text("Password", size="2", weight="medium", color="#E2E8F0"),
+                rx.input(
+                    rx.input.slot(
+                        rx.icon_button(
+                            rx.icon(rx.cond(AuthState.show_login_password, "eye-off", "eye"), size=15),
+                            type="button",
+                            size="1",
+                            variant="ghost",
+                            color_scheme="gray",
+                            on_click=AuthState.toggle_login_password,
+                            cursor="pointer",
+                        ),
+                        side="right",
+                    ),
+                    name="login_password",
+                    type=rx.cond(AuthState.show_login_password, "text", "password"),
+                    placeholder="Password",
+                    value=AuthState.login_password,
+                    on_change=AuthState.set_login_password,
+                    size="3",
+                    width="100%",
+                ),
+                spacing="1",
                 width="100%",
             ),
-            spacing="1",
+            rx.button(
+                "Log In",
+                type="submit",
+                size="3",
+                width="100%",
+                style={
+                    "background": "linear-gradient(135deg, #6366F1 0%, #8B5CF6 100%)",
+                    "color": "white",
+                    "fontWeight": "bold",
+                    "cursor": "pointer",
+                },
+                loading=AuthState.is_submitting,
+            ),
+            spacing="4",
             width="100%",
         ),
-        rx.button(
-            "Log In",
-            size="3",
-            width="100%",
-            style={
-                "background": "linear-gradient(135deg, #6366F1 0%, #8B5CF6 100%)",
-                "color": "white",
-                "fontWeight": "bold",
-                "cursor": "pointer",
-            },
-            on_click=AuthState.handle_login,
-            loading=AuthState.is_submitting,
-        ),
-        spacing="4",
+        on_submit=AuthState.handle_login,
         width="100%",
     )
 
 
 def _register_form() -> rx.Component:
-    """User sign-up form with strict input format hints and validation."""
-    return rx.vstack(
+    """User sign-up form with strict input format hints, validation, and Enter-key submission."""
+    return rx.form(
         rx.vstack(
-            rx.hstack(
-                rx.text("Username *", size="2", weight="medium", color="#E2E8F0"),
-                rx.spacer(),
-                rx.text("3–20 chars, letters/numbers/_", size="1", color="#64748B"),
-                width="100%",
-                align="center",
-                wrap="wrap",
+            rx.vstack(
+                rx.hstack(
+                    rx.text("Username *", size="2", weight="medium", color="#E2E8F0"),
+                    rx.spacer(),
+                    rx.text("3–20 chars, letters/numbers/_", size="1", color="#64748B"),
+                    width="100%",
+                    align="center",
+                    wrap="wrap",
+                    spacing="1",
+                ),
+                rx.input(
+                    name="reg_username",
+                    placeholder="e.g. juan_delacruz",
+                    value=AuthState.reg_username,
+                    on_change=AuthState.set_reg_username,
+                    width="100%",
+                ),
                 spacing="1",
-            ),
-            rx.input(
-                placeholder="e.g. juan_delacruz",
-                value=AuthState.reg_username,
-                on_change=AuthState.set_reg_username,
                 width="100%",
             ),
-            spacing="1",
-            width="100%",
-        ),
-        rx.vstack(
-            rx.hstack(
-                rx.text("Full Name *", size="2", weight="medium", color="#E2E8F0"),
-                rx.spacer(),
-                rx.text("Letters & spaces only", size="1", color="#64748B"),
-                width="100%",
-                align="center",
-                wrap="wrap",
+            rx.vstack(
+                rx.hstack(
+                    rx.text("Full Name *", size="2", weight="medium", color="#E2E8F0"),
+                    rx.spacer(),
+                    rx.text("Letters & spaces only", size="1", color="#64748B"),
+                    width="100%",
+                    align="center",
+                    wrap="wrap",
+                    spacing="1",
+                ),
+                rx.input(
+                    name="reg_full_name",
+                    placeholder="e.g. Juan Dela Cruz",
+                    value=AuthState.reg_full_name,
+                    on_change=AuthState.set_reg_full_name,
+                    width="100%",
+                ),
                 spacing="1",
-            ),
-            rx.input(
-                placeholder="e.g. Juan Dela Cruz",
-                value=AuthState.reg_full_name,
-                on_change=AuthState.set_reg_full_name,
                 width="100%",
             ),
-            spacing="1",
-            width="100%",
-        ),
-        rx.vstack(
-            rx.hstack(
-                rx.text("Email *", size="2", weight="medium", color="#E2E8F0"),
-                rx.spacer(),
-                rx.text("Valid email required", size="1", color="#64748B"),
-                width="100%",
-                align="center",
-                wrap="wrap",
+            rx.vstack(
+                rx.hstack(
+                    rx.text("Email *", size="2", weight="medium", color="#E2E8F0"),
+                    rx.spacer(),
+                    rx.text("Valid email required", size="1", color="#64748B"),
+                    width="100%",
+                    align="center",
+                    wrap="wrap",
+                    spacing="1",
+                ),
+                rx.input(
+                    name="reg_email",
+                    type="email",
+                    placeholder="you@example.com",
+                    value=AuthState.reg_email,
+                    on_change=AuthState.set_reg_email,
+                    width="100%",
+                ),
                 spacing="1",
-            ),
-            rx.input(
-                type="email",
-                placeholder="you@example.com",
-                value=AuthState.reg_email,
-                on_change=AuthState.set_reg_email,
                 width="100%",
             ),
-            spacing="1",
-            width="100%",
-        ),
-        rx.vstack(
-            rx.hstack(
-                rx.text("Password *", size="2", weight="medium", color="#E2E8F0"),
-                rx.spacer(),
-                rx.text("Min 6 chars (letters + numbers)", size="1", color="#64748B"),
-                width="100%",
-                align="center",
-                wrap="wrap",
+            rx.vstack(
+                rx.hstack(
+                    rx.text("Password *", size="2", weight="medium", color="#E2E8F0"),
+                    rx.spacer(),
+                    rx.text("Min 6 chars (letters + numbers)", size="1", color="#64748B"),
+                    width="100%",
+                    align="center",
+                    wrap="wrap",
+                    spacing="1",
+                ),
+                rx.input(
+                    rx.input.slot(
+                        rx.icon_button(
+                            rx.icon(rx.cond(AuthState.show_reg_password, "eye-off", "eye"), size=14),
+                            type="button",
+                            size="1",
+                            variant="ghost",
+                            color_scheme="gray",
+                            on_click=AuthState.toggle_reg_password,
+                            cursor="pointer",
+                        ),
+                        side="right",
+                    ),
+                    name="reg_password",
+                    type=rx.cond(AuthState.show_reg_password, "text", "password"),
+                    placeholder="Min 6 chars with letters & numbers",
+                    value=AuthState.reg_password,
+                    on_change=AuthState.set_reg_password,
+                    width="100%",
+                ),
                 spacing="1",
-            ),
-            rx.input(
-                type="password",
-                placeholder="Min 6 chars with letters & numbers",
-                value=AuthState.reg_password,
-                on_change=AuthState.set_reg_password,
                 width="100%",
             ),
-            spacing="1",
+            rx.button(
+                "Sign Up",
+                type="submit",
+                size="3",
+                width="100%",
+                style={
+                    "background": "linear-gradient(135deg, #6366F1 0%, #8B5CF6 100%)",
+                    "color": "white",
+                    "fontWeight": "bold",
+                    "cursor": "pointer",
+                },
+                loading=AuthState.is_submitting,
+            ),
+            spacing="3",
             width="100%",
         ),
-        rx.button(
-            "Sign Up",
-            size="3",
-            width="100%",
-            style={
-                "background": "linear-gradient(135deg, #6366F1 0%, #8B5CF6 100%)",
-                "color": "white",
-                "fontWeight": "bold",
-                "cursor": "pointer",
-            },
-            on_click=AuthState.handle_register,
-            loading=AuthState.is_submitting,
-        ),
-        spacing="3",
+        on_submit=AuthState.handle_register,
         width="100%",
     )
 
@@ -443,190 +481,224 @@ def login_page() -> rx.Component:
 
 
 def _admin_pin_gate_card() -> rx.Component:
-    """PIN Gate requiring 12345 before the Admin Sign Up page can be viewed."""
-    return rx.vstack(
-        rx.center(
-            rx.box(
-                rx.icon("key-round", size=28, color="#818CF8"),
-                padding="14px",
-                border_radius="999px",
-                background="rgba(99, 102, 241, 0.16)",
-            ),
-            width="100%",
-        ),
-        rx.heading("Enter Admin PIN", size="5", weight="bold", color="white", text_align="center"),
-        rx.cond(
-            AuthState.admin_pin_error != "",
-            rx.callout(
-                AuthState.admin_pin_error,
-                icon="triangle-alert",
-                color_scheme="red",
-                size="1",
+    """PIN Gate requiring 12345 before the Admin Sign Up page can be viewed (Enter supported)."""
+    return rx.form(
+        rx.vstack(
+            rx.center(
+                rx.box(
+                    rx.icon("key-round", size=28, color="#818CF8"),
+                    padding="14px",
+                    border_radius="999px",
+                    background="rgba(99, 102, 241, 0.16)",
+                ),
                 width="100%",
             ),
-            rx.fragment(),
-        ),
-        rx.input(
-            type="password",
-            placeholder="Enter PIN",
-            value=AuthState.admin_pin_input,
-            on_change=AuthState.set_admin_pin_input,
-            size="3",
-            width="100%",
-            text_align="center",
-        ),
-        rx.button(
-            "Unlock Admin Sign Up",
-            size="3",
-            width="100%",
-            style={
-                "background": "linear-gradient(135deg, #6366F1 0%, #8B5CF6 100%)",
-                "color": "white",
-                "fontWeight": "bold",
-                "cursor": "pointer",
-            },
-            on_click=AuthState.verify_admin_pin,
-        ),
-        rx.center(
-            rx.link(
-                rx.text("Back to Login", size="2", color="#94A3B8"),
-                href="/login",
-                underline="none",
+            rx.heading(
+                "Enter Admin PIN",
+                size="5",
+                weight="bold",
+                color="white",
+                text_align="center",
             ),
+            rx.cond(
+                AuthState.admin_pin_error != "",
+                rx.callout(
+                    AuthState.admin_pin_error,
+                    icon="triangle-alert",
+                    color_scheme="red",
+                    size="1",
+                    width="100%",
+                ),
+                rx.fragment(),
+            ),
+            rx.input(
+                name="admin_pin_input",
+                type="password",
+                placeholder="Enter PIN",
+                value=AuthState.admin_pin_input,
+                on_change=AuthState.set_admin_pin_input,
+                size="3",
+                width="100%",
+                text_align="center",
+            ),
+            rx.button(
+                "Unlock Admin Sign Up",
+                type="submit",
+                size="3",
+                width="100%",
+                style={
+                    "background": "linear-gradient(135deg, #6366F1 0%, #8B5CF6 100%)",
+                    "color": "white",
+                    "fontWeight": "bold",
+                    "cursor": "pointer",
+                },
+            ),
+            rx.center(
+                rx.link(
+                    rx.text("Back to Login", size="2", color="#94A3B8"),
+                    href="/login",
+                    underline="none",
+                ),
+                width="100%",
+                padding_top="4px",
+            ),
+            spacing="4",
             width="100%",
-            padding_top="4px",
         ),
-        spacing="4",
+        on_submit=AuthState.verify_admin_pin,
         width="100%",
     )
 
 
 def _admin_create_signup_form() -> rx.Component:
-    """Admin registration form visible only after PIN 12345 is verified."""
-    return rx.vstack(
-        rx.center(
-            nexoria_brand_logo("5", show_store_badge=False),
-            width="100%",
-        ),
-        rx.heading(
-            "Admin Create Sign Up",
-            size="5",
-            weight="bold",
-            color="white",
-            text_align="center",
-        ),
-        rx.cond(
-            AuthState.auth_error != "",
-            rx.callout(
-                AuthState.auth_error,
-                icon="triangle-alert",
-                color_scheme="red",
-                size="1",
-                width="100%",
-            ),
-            rx.fragment(),
-        ),
+    """Admin registration form visible only after PIN 12345 is verified (Enter supported)."""
+    return rx.form(
         rx.vstack(
-            rx.hstack(
-                rx.text("Admin Username *", size="2", weight="medium", color="#E2E8F0"),
-                rx.spacer(),
-                rx.text("3–20 chars, letters/numbers/_", size="1", color="#64748B"),
+            rx.center(
+                nexoria_brand_logo("5", show_store_badge=False),
                 width="100%",
-                align="center",
-                wrap="wrap",
+            ),
+            rx.heading(
+                "Admin Create Sign Up",
+                size="5",
+                weight="bold",
+                color="white",
+                text_align="center",
+            ),
+            rx.cond(
+                AuthState.auth_error != "",
+                rx.callout(
+                    AuthState.auth_error,
+                    icon="triangle-alert",
+                    color_scheme="red",
+                    size="1",
+                    width="100%",
+                ),
+                rx.fragment(),
+            ),
+            rx.vstack(
+                rx.hstack(
+                    rx.text("Admin Username *", size="2", weight="medium", color="#E2E8F0"),
+                    rx.spacer(),
+                    rx.text("3–20 chars, letters/numbers/_", size="1", color="#64748B"),
+                    width="100%",
+                    align="center",
+                    wrap="wrap",
+                    spacing="1",
+                ),
+                rx.input(
+                    name="admin_reg_username",
+                    placeholder="e.g. admin_manager",
+                    value=AuthState.admin_reg_username,
+                    on_change=AuthState.set_admin_reg_username,
+                    width="100%",
+                ),
                 spacing="1",
-            ),
-            rx.input(
-                placeholder="e.g. admin_manager",
-                value=AuthState.admin_reg_username,
-                on_change=AuthState.set_admin_reg_username,
                 width="100%",
             ),
-            spacing="1",
-            width="100%",
-        ),
-        rx.vstack(
-            rx.hstack(
-                rx.text("Full Name *", size="2", weight="medium", color="#E2E8F0"),
-                rx.spacer(),
-                rx.text("Letters & spaces only", size="1", color="#64748B"),
-                width="100%",
-                align="center",
-                wrap="wrap",
+            rx.vstack(
+                rx.hstack(
+                    rx.text("Full Name *", size="2", weight="medium", color="#E2E8F0"),
+                    rx.spacer(),
+                    rx.text("Letters & spaces only", size="1", color="#64748B"),
+                    width="100%",
+                    align="center",
+                    wrap="wrap",
+                    spacing="1",
+                ),
+                rx.input(
+                    name="admin_reg_full_name",
+                    placeholder="Administrator Name",
+                    value=AuthState.admin_reg_full_name,
+                    on_change=AuthState.set_admin_reg_full_name,
+                    width="100%",
+                ),
                 spacing="1",
-            ),
-            rx.input(
-                placeholder="Administrator Name",
-                value=AuthState.admin_reg_full_name,
-                on_change=AuthState.set_admin_reg_full_name,
                 width="100%",
             ),
-            spacing="1",
-            width="100%",
-        ),
-        rx.vstack(
-            rx.hstack(
-                rx.text("Email *", size="2", weight="medium", color="#E2E8F0"),
-                rx.spacer(),
-                rx.text("Valid email required", size="1", color="#64748B"),
-                width="100%",
-                align="center",
-                wrap="wrap",
+            rx.vstack(
+                rx.hstack(
+                    rx.text("Email *", size="2", weight="medium", color="#E2E8F0"),
+                    rx.spacer(),
+                    rx.text("Valid email required", size="1", color="#64748B"),
+                    width="100%",
+                    align="center",
+                    wrap="wrap",
+                    spacing="1",
+                ),
+                rx.input(
+                    name="admin_reg_email",
+                    type="email",
+                    placeholder="admin@example.com",
+                    value=AuthState.admin_reg_email,
+                    on_change=AuthState.set_admin_reg_email,
+                    width="100%",
+                ),
                 spacing="1",
-            ),
-            rx.input(
-                type="email",
-                placeholder="admin@example.com",
-                value=AuthState.admin_reg_email,
-                on_change=AuthState.set_admin_reg_email,
                 width="100%",
             ),
-            spacing="1",
-            width="100%",
-        ),
-        rx.vstack(
-            rx.hstack(
-                rx.text("Password *", size="2", weight="medium", color="#E2E8F0"),
-                rx.spacer(),
-                rx.text("Min 6 chars (letters + numbers)", size="1", color="#64748B"),
-                width="100%",
-                align="center",
-                wrap="wrap",
+            rx.vstack(
+                rx.hstack(
+                    rx.text("Password *", size="2", weight="medium", color="#E2E8F0"),
+                    rx.spacer(),
+                    rx.text("Min 6 chars (letters + numbers)", size="1", color="#64748B"),
+                    width="100%",
+                    align="center",
+                    wrap="wrap",
+                    spacing="1",
+                ),
+                rx.input(
+                    rx.input.slot(
+                        rx.icon_button(
+                            rx.icon(
+                                rx.cond(AuthState.show_admin_reg_password, "eye-off", "eye"),
+                                size=14,
+                            ),
+                            type="button",
+                            size="1",
+                            variant="ghost",
+                            color_scheme="gray",
+                            on_click=AuthState.toggle_admin_reg_password,
+                            cursor="pointer",
+                        ),
+                        side="right",
+                    ),
+                    name="admin_reg_password",
+                    type=rx.cond(AuthState.show_admin_reg_password, "text", "password"),
+                    placeholder="Min 6 chars with letters & numbers",
+                    value=AuthState.admin_reg_password,
+                    on_change=AuthState.set_admin_reg_password,
+                    width="100%",
+                ),
                 spacing="1",
-            ),
-            rx.input(
-                type="password",
-                placeholder="Min 6 chars with letters & numbers",
-                value=AuthState.admin_reg_password,
-                on_change=AuthState.set_admin_reg_password,
                 width="100%",
             ),
-            spacing="1",
-            width="100%",
-        ),
-        rx.button(
-            "Create Admin Account",
-            size="3",
-            width="100%",
-            style={
-                "background": "linear-gradient(135deg, #6366F1 0%, #8B5CF6 100%)",
-                "color": "white",
-                "fontWeight": "bold",
-                "cursor": "pointer",
-            },
-            on_click=AuthState.handle_admin_register,
-            loading=AuthState.is_submitting,
-        ),
-        rx.center(
-            rx.link(
-                rx.text("Back to Login", size="2", color="#94A3B8"),
-                href="/login",
-                underline="none",
+            rx.button(
+                "Create Admin Account",
+                type="submit",
+                size="3",
+                width="100%",
+                style={
+                    "background": "linear-gradient(135deg, #6366F1 0%, #8B5CF6 100%)",
+                    "color": "white",
+                    "fontWeight": "bold",
+                    "cursor": "pointer",
+                },
+                loading=AuthState.is_submitting,
             ),
+            rx.center(
+                rx.link(
+                    rx.text("Back to Login", size="2", color="#94A3B8"),
+                    href="/login",
+                    underline="none",
+                ),
+                width="100%",
+                padding_top="4px",
+            ),
+            spacing="3",
             width="100%",
-            padding_top="4px",
         ),
-        spacing="3",
+        on_submit=AuthState.handle_admin_register,
         width="100%",
     )
 

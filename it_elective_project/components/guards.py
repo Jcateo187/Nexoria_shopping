@@ -74,17 +74,18 @@ def _security_gate_fallback() -> rx.Component:
 
 
 def _session_loading_screen() -> rx.Component:
-    """Full-screen loading state shown while session token is being verified."""
+    """Minimal loading screen shown briefly while session token is verified."""
     return rx.center(
         rx.vstack(
-            rx.spinner(size="3", color="#6366F1"),
-            rx.text(
-                "Verifying session & loading Nexoria Store...",
-                size="2",
-                weight="bold",
-                color="#E2E8F0",
+            rx.box(
+                rx.icon("hexagon", size=26, color="white"),
+                padding="12px",
+                border_radius="16px",
+                background="linear-gradient(135deg, #6366F1 0%, #10B981 100%)",
+                box_shadow="0 6px 24px rgba(99, 102, 241, 0.35)",
             ),
-            spacing="3",
+            rx.spinner(size="3", color="#818CF8"),
+            spacing="4",
             align="center",
         ),
         min_height="100dvh",

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+
 import reflex as rx
 
 from it_elective_project.models import UserRecord
@@ -13,9 +15,9 @@ from it_elective_project.services.supabase_client import (
     save_user_onboarding_in_db,
     validate_registration_inputs,
     validate_session_token,
+    verify_admin_pin_in_db,
 )
-
-ADMIN_SIGNUP_PIN = "12345"
+from it_elective_project.state.sync_bus import broadcast_live_update
 
 
 class AuthState(rx.State):
@@ -27,6 +29,9 @@ class AuthState(rx.State):
     auth_resolved: bool = False
     is_checking_session: bool = False
     is_logging_out: bool = False
+    show_login_password: bool = False
+    show_reg_password: bool = False
+    show_admin_reg_password: bool = False
     current_user_id: str = ""
     current_username: str = ""
     current_full_name: str = ""
@@ -181,10 +186,16 @@ class AuthState(rx.State):
             cart.delivery_location = detected_addr
 
             if self.current_user_id:
-                save_user_onboarding_in_db(
+                await asyncio.to_thread(
+                    save_user_onboarding_in_db,
+                    self.current_user_id,
+                    detected_addr,
+                    "Cash on Delivery (COD)",
+                )
+                broadcast_live_update(
                     user_id=self.current_user_id,
                     delivery_location=detected_addr,
-                    payment_method="Cash on Delivery (COD)",
+                    scope_user_id=self.current_user_id,
                 )
             return rx.toast.success(f"Location applied: {detected_addr}")
 
@@ -196,8 +207,13 @@ class AuthState(rx.State):
         self.onboarding_error = err_msg
         return rx.toast.error(err_msg)
 
-    async def save_onboarding_profile(self):
+    async def save_onboarding_profile(self, form_data: dict[str, str] | None = None):
         """Save user's onboarding delivery location and Cash on Delivery (COD) payment method."""
+        if self.is_saving_onboarding:
+            return
+        if isinstance(form_data, dict) and "onboarding_location_input" in form_data:
+            self.onboarding_location_input = str(form_data.get("onboarding_location_input") or "")
+
         loc = " ".join(self.onboarding_location_input.strip().split())
         if len(loc) < 5 or sum(1 for c in loc if c.isalpha()) < 3:
             self.onboarding_error = (
@@ -210,10 +226,11 @@ class AuthState(rx.State):
         self.onboarding_error = ""
         yield
 
-        ok, msg = save_user_onboarding_in_db(
-            user_id=self.current_user_id,
-            delivery_location=loc,
-            payment_method="Cash on Delivery (COD)",
+        ok, msg = await asyncio.to_thread(
+            save_user_onboarding_in_db,
+            self.current_user_id,
+            loc,
+            "Cash on Delivery (COD)",
         )
         self.current_delivery_location = loc
         self.current_payment_method = "Cash on Delivery (COD)"
@@ -221,12 +238,18 @@ class AuthState(rx.State):
         self.is_saving_onboarding = False
         self.show_onboarding_modal = False
 
-        # Also sync into CartState
+        # Also sync into CartState and broadcast to any other open tabs of this shopper
         from it_elective_project.state.cart_state import CartState
 
         cart = await self.get_state(CartState)
         cart.delivery_location = loc
         cart.payment_method = "Cash on Delivery (COD)"
+        if self.current_user_id:
+            broadcast_live_update(
+                user_id=self.current_user_id,
+                delivery_location=loc,
+                scope_user_id=self.current_user_id,
+            )
 
         yield rx.toast.success(msg if ok else "Delivery location & Cash on Delivery saved!")
 
@@ -241,16 +264,28 @@ class AuthState(rx.State):
         self.admin_reg_full_name = ""
         self.admin_reg_password = ""
 
-    def verify_admin_pin(self) -> rx.event.EventSpec:
-        """Verify PIN 12345 before revealing the Admin Sign Up page."""
-        if self.admin_pin_input.strip() == ADMIN_SIGNUP_PIN:
+    def toggle_login_password(self) -> None:
+        self.show_login_password = not self.show_login_password
+
+    def toggle_reg_password(self) -> None:
+        self.show_reg_password = not self.show_reg_password
+
+    def toggle_admin_reg_password(self) -> None:
+        self.show_admin_reg_password = not self.show_admin_reg_password
+
+    async def verify_admin_pin(self, form_data: dict[str, str] | None = None):
+        """Verify Admin Sign-Up PIN against Supabase `public.app_settings`."""
+        if isinstance(form_data, dict) and "admin_pin_input" in form_data:
+            self.admin_pin_input = str(form_data.get("admin_pin_input") or "")
+        ok, msg = await asyncio.to_thread(verify_admin_pin_in_db, self.admin_pin_input)
+        if ok:
             self.admin_pin_unlocked = True
             self.admin_pin_error = ""
             self.admin_pin_input = ""
-            return rx.toast.success("PIN verified. Admin registration unlocked.")
+            return rx.toast.success(msg)
         self.admin_pin_unlocked = False
-        self.admin_pin_error = "Incorrect PIN."
-        return rx.toast.error("Incorrect PIN.")
+        self.admin_pin_error = msg
+        return rx.toast.error(msg)
 
     def _apply_authenticated_user(
         self,
@@ -314,7 +349,15 @@ class AuthState(rx.State):
         )
         return True
 
-    def handle_login(self):
+    def handle_login(self, form_data: dict[str, str] | None = None):
+        if self.is_submitting:
+            return
+        if isinstance(form_data, dict):
+            if "login_identifier" in form_data:
+                self.login_identifier = str(form_data.get("login_identifier") or "")
+            if "login_password" in form_data:
+                self.login_password = str(form_data.get("login_password") or "")
+
         self.is_submitting = True
         self.auth_error = ""
         yield
@@ -351,8 +394,20 @@ class AuthState(rx.State):
             rx.redirect(target_route),
         ]
 
-    def handle_register(self):
+    def handle_register(self, form_data: dict[str, str] | None = None):
         """Register a standard shopper account (role is strictly 'user') and launch New User Onboarding."""
+        if self.is_submitting:
+            return
+        if isinstance(form_data, dict):
+            if "reg_username" in form_data:
+                self.reg_username = str(form_data.get("reg_username") or "")
+            if "reg_full_name" in form_data:
+                self.reg_full_name = str(form_data.get("reg_full_name") or "")
+            if "reg_email" in form_data:
+                self.reg_email = str(form_data.get("reg_email") or "")
+            if "reg_password" in form_data:
+                self.reg_password = str(form_data.get("reg_password") or "")
+
         validation_err = validate_registration_inputs(
             username=self.reg_username,
             full_name=self.reg_full_name,
@@ -411,11 +466,22 @@ class AuthState(rx.State):
             rx.redirect("/shop"),
         ]
 
-    def handle_admin_register(self):
+    def handle_admin_register(self, form_data: dict[str, str] | None = None):
         """Register an administrator account (requires unlocked PIN 12345)."""
+        if self.is_submitting:
+            return
         if not self.admin_pin_unlocked:
             yield rx.toast.error("PIN verification required.")
             return
+        if isinstance(form_data, dict):
+            if "admin_reg_username" in form_data:
+                self.admin_reg_username = str(form_data.get("admin_reg_username") or "")
+            if "admin_reg_full_name" in form_data:
+                self.admin_reg_full_name = str(form_data.get("admin_reg_full_name") or "")
+            if "admin_reg_email" in form_data:
+                self.admin_reg_email = str(form_data.get("admin_reg_email") or "")
+            if "admin_reg_password" in form_data:
+                self.admin_reg_password = str(form_data.get("admin_reg_password") or "")
 
         validation_err = validate_registration_inputs(
             username=self.admin_reg_username,
@@ -467,12 +533,16 @@ class AuthState(rx.State):
             rx.redirect("/admin"),
         ]
 
-    def handle_logout(self):
+    async def handle_logout(self):
         self.is_logging_out = True
         yield
         token_to_revoke = self.session_token
         if token_to_revoke:
-            revoke_session_token(token_to_revoke)
+            await asyncio.to_thread(revoke_session_token, token_to_revoke)
+        from it_elective_project.state.cart_state import CartState
+
+        cart = await self.get_state(CartState)
+        cart.reset_cart_session()
         self._clear_auth_state()
         yield [
             rx.toast.info("Signed out"),
