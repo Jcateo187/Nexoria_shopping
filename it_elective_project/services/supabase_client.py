@@ -9,6 +9,7 @@ from __future__ import annotations
 import datetime
 import hashlib
 import json
+import os
 import re
 import secrets
 import threading
@@ -25,11 +26,24 @@ from it_elective_project.models import (
     SessionRecord,
     UserRecord,
 )
+from it_elective_project.services.security import (
+    hash_password_secure,
+    needs_password_rehash,
+    sanitize_login_identifier,
+    verify_password_secure,
+)
 
-SUPABASE_URL = "https://cyohbyjgwoprzdhxvmyo.supabase.co"
+SUPABASE_URL = os.getenv("SUPABASE_URL", "https://cyohbyjgwoprzdhxvmyo.supabase.co").rstrip("/")
 REST_BASE_URL = f"{SUPABASE_URL}/rest/v1"
-SUPABASE_PUBLISHABLE_KEY = "sb_publishable_nGDVBCQa4taTGxYqrzkfuQ_jISMJhDz"
+# Prefers SUPABASE_SERVICE_ROLE_KEY (set via Render/local env vars once RLS lockdown is enabled)
+SUPABASE_PUBLISHABLE_KEY = (
+    os.getenv("SUPABASE_SERVICE_ROLE_KEY")
+    or os.getenv("SUPABASE_API_KEY")
+    or os.getenv("SUPABASE_PUBLISHABLE_KEY")
+    or "sb_publishable_nGDVBCQa4taTGxYqrzkfuQ_jISMJhDz"
+)
 PASSWORD_SALT = "it_elective_reflex_2026"
+_REGISTER_LOCK = threading.Lock()
 
 DEFAULT_CATEGORY_IMAGES: dict[str, str] = {
     "Electronics": "https://images.unsplash.com/photo-1517336714731-489689fd1ca8?auto=format&fit=crop&w=600&q=80",
@@ -91,7 +105,8 @@ def _headers(prefer: str = "return=representation") -> dict[str, str]:
 
 
 def hash_password(password: str) -> str:
-    return hashlib.sha256(f"{PASSWORD_SALT}:{password}".encode("utf-8")).hexdigest()
+    """Hash passwords using PBKDF2-HMAC-SHA256 with a unique per-user cryptographic salt."""
+    return hash_password_secure(password)
 
 
 def compute_stock_tag(stock: int, low_threshold: int, over_threshold: int) -> tuple[str, str]:
@@ -232,32 +247,53 @@ def format_order_record(raw: dict[str, Any], order_items: list[dict[str, Any]]) 
 
 
 def authenticate_user(identifier: str, password: str) -> tuple[UserRecord | None, str]:
-    clean_id = identifier.strip()
-    if not clean_id or not password:
+    """Authenticate a user safely (immune to SQLi / PostgREST filter injection & account enumeration)."""
+    if not identifier or not password:
         return None, "Please enter username/email and password."
+    if len(password) > 128:
+        return None, "Invalid username/email or password."
 
-    pw_hash = hash_password(password)
+    id_kind, clean_id = sanitize_login_identifier(identifier)
+    if not id_kind:
+        return None, "Invalid username/email or password."
+
+    # Query a single exact column (no unescaped `or=(...)` PostgREST filter interpolation)
+    query_params: dict[str, str] = {"select": "*", "limit": "1"}
+    if id_kind == "email":
+        query_params["email"] = f"ilike.{clean_id}"
+    else:
+        query_params["username"] = f"ilike.{clean_id}"
+
     client = _get_http_client()
     resp = client.get(
         f"{REST_BASE_URL}/users",
-        params={
-            "or": f"(username.eq.{clean_id},email.eq.{clean_id})",
-            "select": "*",
-            "limit": "1",
-        },
+        params=query_params,
         headers=_headers(""),
     )
     if resp.status_code != 200:
         return None, "Authentication service unavailable."
     rows = resp.json()
     if not rows:
-        return None, "Account not found."
+        return None, "Invalid username/email or password."
 
     user_row = rows[0]
-    if user_row.get("password_hash") != pw_hash:
-        return None, "Invalid password."
+    stored_hash = str(user_row.get("password_hash") or "")
+    if not verify_password_secure(password, stored_hash):
+        return None, "Invalid username/email or password."
     if not user_row.get("is_active", True):
         return None, "Account deactivated."
+
+    # Transparently upgrade legacy SHA-256 hashes to salted PBKDF2-HMAC-SHA256 on successful login
+    if needs_password_rehash(stored_hash):
+        try:
+            client.patch(
+                f"{REST_BASE_URL}/users",
+                params={"id": f"eq.{user_row['id']}"},
+                json={"password_hash": hash_password_secure(password)},
+                headers=_headers(""),
+            )
+        except Exception:
+            pass
 
     user = UserRecord(
         id=str(user_row["id"]),
@@ -311,6 +347,8 @@ def validate_registration_inputs(
 
     if len(password) < 6:
         return "Invalid Password: Password must be at least 6 characters long."
+    if len(password) > 128:
+        return "Invalid Password: Password must be 128 characters or fewer."
     if any(c.isspace() for c in password):
         return "Invalid Password: Password cannot contain spaces."
     if not any(c.isalpha() for c in password) or not any(c.isdigit() for c in password):
@@ -340,24 +378,48 @@ def register_user(
     clean_name = " ".join(full_name.strip().split())
     clean_role = role if role in ("admin", "user") else "user"
 
-    payload = {
-        "username": clean_user,
-        "email": clean_email,
-        "full_name": clean_name,
-        "password_hash": hash_password(password),
-        "role": clean_role,
-        "is_active": True,
-    }
     client = _get_http_client()
-    resp = client.post(
-        f"{REST_BASE_URL}/users",
-        json=payload,
-        headers=_headers(),
-    )
-    if resp.status_code not in (200, 201):
-        if "duplicate key" in resp.text or "23505" in resp.text:
-            return None, "Username or email already exists."
-        return None, "Registration failed."
+
+    with _REGISTER_LOCK:
+        # Strict case-insensitive uniqueness check on BOTH username and email before insert
+        u_check = client.get(
+            f"{REST_BASE_URL}/users",
+            params={"username": f"ilike.{clean_user}", "select": "id", "limit": "1"},
+            headers=_headers(""),
+        )
+        if u_check.status_code == 200 and u_check.json():
+            return None, "That username is already taken. Please choose another."
+
+        e_check = client.get(
+            f"{REST_BASE_URL}/users",
+            params={"email": f"ilike.{clean_email}", "select": "id", "limit": "1"},
+            headers=_headers(""),
+        )
+        if e_check.status_code == 200 and e_check.json():
+            return None, "An account with this email already exists. Please log in instead."
+
+        payload = {
+            "username": clean_user,
+            "email": clean_email,
+            "full_name": clean_name,
+            "password_hash": hash_password_secure(password),
+            "role": clean_role,
+            "is_active": True,
+        }
+        resp = client.post(
+            f"{REST_BASE_URL}/users",
+            json=payload,
+            headers=_headers(),
+        )
+        if resp.status_code not in (200, 201):
+            err_lower = resp.text.lower()
+            if "duplicate key" in err_lower or "23505" in err_lower:
+                if "email" in err_lower:
+                    return None, "An account with this email already exists. Please log in instead."
+                if "username" in err_lower:
+                    return None, "That username is already taken. Please choose another."
+                return None, "Username or email already exists."
+            return None, "Registration failed."
 
     row = resp.json()[0]
     return (
@@ -1103,7 +1165,7 @@ def delete_order_in_db(order_id: int) -> tuple[bool, str]:
 # Database-Backed Admin Sign-Up PIN (public.app_settings)
 # ---------------------------------------------------------------------------
 
-_DEFAULT_ADMIN_PIN = "12345"
+_DEFAULT_ADMIN_PIN = os.getenv("ADMIN_SIGNUP_PIN", "12345").strip() or "12345"
 _RUNTIME_FALLBACK_PIN = _DEFAULT_ADMIN_PIN
 
 

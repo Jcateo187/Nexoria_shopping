@@ -27,6 +27,10 @@ CREATE INDEX IF NOT EXISTS idx_user_cart_items_user_id ON public.user_cart_items
 ALTER TABLE public.inventory_items ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ DEFAULT NULL;
 ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ DEFAULT NULL;
 
+-- Strict case-insensitive uniqueness on usernames & emails (prevents duplicate accounts)
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username_lower ON public.users (LOWER(username));
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_lower ON public.users (LOWER(email));
+
 -- Grant PostgREST API access for anon & authenticated roles (matching existing app tables)
 GRANT ALL ON TABLE public.app_settings TO anon, authenticated, service_role;
 GRANT ALL ON TABLE public.user_cart_items TO anon, authenticated, service_role;

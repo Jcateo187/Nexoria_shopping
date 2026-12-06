@@ -7,6 +7,13 @@ import asyncio
 import reflex as rx
 
 from it_elective_project.models import UserRecord
+from it_elective_project.services.security import (
+    ADMIN_PIN_FAILURE_LIMITER,
+    LOGIN_FAILURE_LIMITER,
+    REGISTER_RATE_LIMITER,
+    format_retry_duration,
+    sanitize_login_identifier,
+)
 from it_elective_project.services.supabase_client import (
     authenticate_user,
     create_session_token,
@@ -273,19 +280,57 @@ class AuthState(rx.State):
     def toggle_admin_reg_password(self) -> None:
         self.show_admin_reg_password = not self.show_admin_reg_password
 
+    def _client_key(self) -> str:
+        """Identify the caller by client IP (or session token) for brute-force & spam rate limits."""
+        try:
+            xff = str(getattr(self.router.headers, "x_forwarded_for", "") or "").strip()
+            if xff:
+                first = xff.split(",")[0].strip()
+                if first:
+                    return f"ip:{first[:64]}"
+        except Exception:
+            pass
+        try:
+            cip = str(getattr(self.router.session, "client_ip", "") or "").strip()
+            if cip:
+                return f"ip:{cip[:64]}"
+            tok = str(getattr(self.router.session, "client_token", "") or "").strip()
+            if tok:
+                return f"tok:{tok[:64]}"
+        except Exception:
+            pass
+        return "ip:unknown"
+
     async def verify_admin_pin(self, form_data: dict[str, str] | None = None):
-        """Verify Admin Sign-Up PIN against Supabase `public.app_settings`."""
+        """Verify Admin Sign-Up PIN with brute-force lockout protection."""
         if isinstance(form_data, dict) and "admin_pin_input" in form_data:
             self.admin_pin_input = str(form_data.get("admin_pin_input") or "")
+
+        client_key = self._client_key()
+        allowed, retry_secs = ADMIN_PIN_FAILURE_LIMITER.check(client_key)
+        if not allowed:
+            wait_str = format_retry_duration(retry_secs)
+            self.admin_pin_unlocked = False
+            self.admin_pin_error = f"Too many failed PIN attempts. Try again in {wait_str}."
+            return rx.toast.error(self.admin_pin_error)
+
         ok, msg = await asyncio.to_thread(verify_admin_pin_in_db, self.admin_pin_input)
         if ok:
+            ADMIN_PIN_FAILURE_LIMITER.reset(client_key)
             self.admin_pin_unlocked = True
             self.admin_pin_error = ""
             self.admin_pin_input = ""
             return rx.toast.success(msg)
+
+        _, lock_secs = ADMIN_PIN_FAILURE_LIMITER.record(client_key)
         self.admin_pin_unlocked = False
-        self.admin_pin_error = msg
-        return rx.toast.error(msg)
+        if lock_secs > 0:
+            self.admin_pin_error = (
+                f"Too many failed PIN attempts. Locked for {format_retry_duration(lock_secs)}."
+            )
+        else:
+            self.admin_pin_error = msg
+        return rx.toast.error(self.admin_pin_error)
 
     def _apply_authenticated_user(
         self,
@@ -358,16 +403,42 @@ class AuthState(rx.State):
             if "login_password" in form_data:
                 self.login_password = str(form_data.get("login_password") or "")
 
+        client_key = self._client_key()
+        _, norm_id = sanitize_login_identifier(self.login_identifier)
+        id_key = f"id:{norm_id}" if norm_id else ""
+
+        ip_ok, ip_retry = LOGIN_FAILURE_LIMITER.check(client_key)
+        id_ok, id_retry = LOGIN_FAILURE_LIMITER.check(id_key) if id_key else (True, 0)
+        if not ip_ok or not id_ok:
+            wait_str = format_retry_duration(max(ip_retry, id_retry))
+            self.auth_error = f"Too many failed login attempts. Try again in {wait_str}."
+            yield rx.toast.error(self.auth_error)
+            return
+
         self.is_submitting = True
         self.auth_error = ""
         yield
 
         user, message = authenticate_user(self.login_identifier, self.login_password)
         if not user:
+            _, lock_ip = LOGIN_FAILURE_LIMITER.record(client_key)
+            lock_id = 0
+            if id_key:
+                _, lock_id = LOGIN_FAILURE_LIMITER.record(id_key)
             self.is_submitting = False
-            self.auth_error = message
-            yield rx.toast.error(message)
+            lock_secs = max(lock_ip, lock_id)
+            if lock_secs > 0:
+                self.auth_error = (
+                    f"Too many failed login attempts. Try again in {format_retry_duration(lock_secs)}."
+                )
+            else:
+                self.auth_error = message
+            yield rx.toast.error(self.auth_error)
             return
+
+        if id_key:
+            LOGIN_FAILURE_LIMITER.reset(id_key)
+        LOGIN_FAILURE_LIMITER.reset(client_key)
 
         session_rec = create_session_token(user)
         if not session_rec:
@@ -418,6 +489,14 @@ class AuthState(rx.State):
             self.auth_error = validation_err
             self.is_submitting = False
             yield rx.toast.error(validation_err)
+            return
+
+        reg_ok, reg_retry = REGISTER_RATE_LIMITER.hit(self._client_key())
+        if not reg_ok:
+            wait_str = format_retry_duration(reg_retry)
+            self.auth_error = f"Too many sign-up attempts. Try again in {wait_str}."
+            self.is_submitting = False
+            yield rx.toast.error(self.auth_error)
             return
 
         self.is_submitting = True
@@ -493,6 +572,14 @@ class AuthState(rx.State):
             self.auth_error = validation_err
             self.is_submitting = False
             yield rx.toast.error(validation_err)
+            return
+
+        reg_ok, reg_retry = REGISTER_RATE_LIMITER.hit(self._client_key())
+        if not reg_ok:
+            wait_str = format_retry_duration(reg_retry)
+            self.auth_error = f"Too many sign-up attempts. Try again in {wait_str}."
+            self.is_submitting = False
+            yield rx.toast.error(self.auth_error)
             return
 
         self.is_submitting = True

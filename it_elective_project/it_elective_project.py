@@ -5,11 +5,12 @@ import reflex as rx
 from it_elective_project.pages.admin_dashboard import admin_dashboard_page
 from it_elective_project.pages.login import admin_signup_page, login_page
 from it_elective_project.pages.user_shop import user_shop_page
+from it_elective_project.services.security import SecurityAndRateLimitMiddleware
 from it_elective_project.state.auth_state import AuthState
 from it_elective_project.state.cart_state import CartState
 from it_elective_project.state.inventory_state import InventoryState
 
-app = rx.App()
+app = rx.App(api_transformer=SecurityAndRateLimitMiddleware)
 
 app.add_page(
     login_page,

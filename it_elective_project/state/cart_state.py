@@ -8,6 +8,10 @@ import math
 import reflex as rx
 
 from it_elective_project.models import CartItem, InventoryItem, OrderRecord, UserRecord
+from it_elective_project.services.security import (
+    CHECKOUT_RATE_LIMITER,
+    format_retry_duration,
+)
 from it_elective_project.services.supabase_client import (
     fetch_inventory_items,
     fetch_order_items_for_reorder,
@@ -861,6 +865,12 @@ class CartState(rx.State):
 
         if not self.cart_items:
             yield rx.toast.warning("Your cart is empty.")
+            return
+
+        chk_ok, chk_retry = CHECKOUT_RATE_LIMITER.hit(f"uid:{auth.current_user_id}")
+        if not chk_ok:
+            wait_str = format_retry_duration(chk_retry)
+            yield rx.toast.error(f"Too many orders placed recently. Try again in {wait_str}.")
             return
 
         active_location = self.delivery_location.strip() or auth.current_delivery_location.strip()
