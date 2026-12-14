@@ -198,6 +198,13 @@ def _sidebar_inner_content(context: str = "shop", is_drawer: bool = False) -> rx
                     InventoryState.active_carts_count,
                     InventoryState.show_initial_skeleton,
                 ),
+                _nav_button(
+                    "chart-column",
+                    "Analytics",
+                    InventoryState.admin_active_tab == "analytics",
+                    InventoryState.open_analytics_tab,
+                    None,
+                ),
                 spacing="2",
                 width="100%",
             ),

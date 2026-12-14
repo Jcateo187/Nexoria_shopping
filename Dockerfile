@@ -30,4 +30,7 @@ ENV PORT=8000
 
 EXPOSE 8000
 
-CMD ["sh", "-c", "python -m granian --interface asgi --factory reflex.utils.exec:_backend_app --host 0.0.0.0 --port ${PORT:-8000} --workers 1"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=25s --retries=3 \
+    CMD curl -fsS http://127.0.0.1:${PORT:-8000}/health || exit 1
+
+CMD ["sh", "-c", "python -m granian --interface asgi --factory reflex.utils.exec:_backend_app --host 0.0.0.0 --port ${PORT:-8000} --workers ${GRANIAN_WORKERS:-1}"]

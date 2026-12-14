@@ -81,21 +81,21 @@ class AuthState(rx.State):
     admin_reg_full_name: str = ""
     admin_reg_password: str = ""
 
-    @rx.var
+    @rx.var(cache=True)
     def is_admin(self) -> bool:
         return self.is_authenticated and self.current_role == "admin"
 
-    @rx.var
+    @rx.var(cache=True)
     def is_regular_user(self) -> bool:
         return self.is_authenticated and self.current_role == "user"
 
-    @rx.var
+    @rx.var(cache=True)
     def role_badge_text(self) -> str:
         if not self.is_authenticated:
             return "GUEST"
         return "ADMIN" if self.current_role == "admin" else "SHOPPER"
 
-    @rx.var
+    @rx.var(cache=True)
     def user_initial(self) -> str:
         if self.current_full_name:
             return self.current_full_name[0].upper()

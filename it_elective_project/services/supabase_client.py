@@ -1571,3 +1571,61 @@ def fetch_order_items_for_reorder(order_id: int) -> list[tuple[int, int]]:
     except Exception:
         pass
     return []
+
+
+# ---------------------------------------------------------------------------
+# True Non-Blocking Async PostgREST Helpers (`httpx.AsyncClient`)
+# Used by `@rx.event(background=True)` analytics streaming & `/health?deep=1`
+# ---------------------------------------------------------------------------
+
+
+async def fetch_dashboard_snapshot_async() -> tuple[list[InventoryItem], list[OrderRecord], float]:
+    """Fetch live inventory and orders concurrently using non-blocking `httpx.AsyncClient`."""
+    import asyncio
+
+    t0 = time.monotonic()
+    async with httpx.AsyncClient(timeout=12.0) as aclient:
+        inv_req = aclient.get(
+            f"{REST_BASE_URL}/inventory_items",
+            params={"select": "*", "order": "id.asc"},
+            headers=_headers(""),
+        )
+        ord_req = aclient.get(
+            f"{REST_BASE_URL}/orders",
+            params={"select": "*,order_items(*)", "order": "id.desc"},
+            headers=_headers(""),
+        )
+        inv_resp, ord_resp = await asyncio.gather(inv_req, ord_req)
+
+    if inv_resp.status_code != 200 or ord_resp.status_code != 200:
+        raise RuntimeError(
+            f"Supabase PostgREST returned status {inv_resp.status_code}/{ord_resp.status_code}"
+        )
+
+    items = [format_inventory_item(row) for row in inv_resp.json()]
+    orders = [
+        format_order_record(
+            o_row,
+            sorted(o_row.get("order_items") or [], key=lambda x: int(x.get("id", 0))),
+        )
+        for o_row in ord_resp.json()
+    ]
+    elapsed_ms = round((time.monotonic() - t0) * 1000.0, 1)
+    return items, orders, elapsed_ms
+
+
+async def probe_supabase_health_async() -> tuple[bool, float]:
+    """Lightweight non-blocking DB connectivity probe for `/health?deep=1`."""
+    t0 = time.monotonic()
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as aclient:
+            resp = await aclient.get(
+                f"{REST_BASE_URL}/inventory_items",
+                params={"select": "id", "limit": "1"},
+                headers=_headers(""),
+            )
+        elapsed_ms = round((time.monotonic() - t0) * 1000.0, 1)
+        return resp.status_code == 200, elapsed_ms
+    except Exception:
+        elapsed_ms = round((time.monotonic() - t0) * 1000.0, 1)
+        return False, elapsed_ms

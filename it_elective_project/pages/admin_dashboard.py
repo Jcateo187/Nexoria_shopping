@@ -26,6 +26,7 @@ from it_elective_project.components.navbar import (
 from it_elective_project.components.skeletons import (
     active_carts_table_skeleton,
     admin_orders_table_skeleton,
+    analytics_charts_skeleton,
     inventory_table_skeleton,
     kpi_grid_skeleton,
 )
@@ -197,27 +198,35 @@ def _clearable_search_input(
     icon_color: str = "#818CF8",
     max_w: str = "340px",
 ) -> rx.Component:
-    return rx.input(
-        rx.input.slot(rx.icon("search", size=16, color=icon_color)),
-        rx.input.slot(
-            rx.cond(
-                value != "",
-                rx.icon_button(
-                    rx.icon("x", size=13),
-                    size="1",
-                    variant="ghost",
-                    color_scheme="gray",
-                    title="Clear search",
-                    on_click=on_clear,
-                    cursor="pointer",
+    return rx.box(
+        rx.debounce_input(
+            rx.input(
+                rx.input.slot(rx.icon("search", size=16, color=icon_color)),
+                rx.input.slot(
+                    rx.cond(
+                        value != "",
+                        rx.icon_button(
+                            rx.icon("x", size=13),
+                            size="1",
+                            variant="ghost",
+                            color_scheme="gray",
+                            title="Clear search",
+                            on_click=on_clear,
+                            cursor="pointer",
+                        ),
+                        rx.fragment(),
+                    ),
+                    side="right",
                 ),
-                rx.fragment(),
+                placeholder=placeholder,
+                value=value,
+                on_change=on_change,
+                width="100%",
             ),
-            side="right",
+            debounce_timeout=250,
+            force_notify_by_enter=True,
+            force_notify_on_blur=True,
         ),
-        placeholder=placeholder,
-        value=value,
-        on_change=on_change,
         width="100%",
         max_width=rx.breakpoints(initial="100%", md=max_w),
     )
@@ -1858,6 +1867,276 @@ def _trash_bin_section() -> rx.Component:
     )
 
 
+def _dark_chart_tooltip() -> rx.Component:
+    return rx.recharts.graphing_tooltip(
+        content_style={
+            "backgroundColor": "#0F1624",
+            "border": "1px solid #2D3D5C",
+            "borderRadius": "10px",
+            "color": "#F8FAFC",
+            "fontSize": "12px",
+        },
+        label_style={"color": "#94A3B8", "fontWeight": "bold"},
+    )
+
+
+def _analytics_chart_card(
+    title: str,
+    subtitle: str,
+    badge_text: rx.Var | str,
+    badge_color: str,
+    chart_body: rx.Component,
+) -> rx.Component:
+    return rx.box(
+        rx.vstack(
+            rx.hstack(
+                rx.vstack(
+                    rx.text(title, size="3", weight="bold", color="white"),
+                    rx.text(subtitle, size="1", color="#94A3B8"),
+                    spacing="0",
+                    align="start",
+                ),
+                rx.spacer(),
+                rx.badge(badge_text, color_scheme=badge_color, variant="soft", size="1", radius="full"),
+                width="100%",
+                align="center",
+                wrap="wrap",
+                spacing="2",
+            ),
+            rx.box(chart_body, width="100%", min_width="0"),
+            spacing="3",
+            width="100%",
+        ),
+        padding="16px",
+        border_radius="14px",
+        background="#151D2E",
+        border="1px solid #24314A",
+        width="100%",
+        min_width="0",
+    )
+
+
+def _analytics_section() -> rx.Component:
+    """Reactive Recharts Admin Analytics backed by cached state vars & async background refresh."""
+    return rx.vstack(
+        rx.box(
+            rx.flex(
+                rx.hstack(
+                    rx.icon("chart-column", size=17, color="#818CF8"),
+                    rx.text("Store Performance & Inventory Charts", size="2", weight="bold", color="white"),
+                    rx.cond(
+                        InventoryState.analytics_last_updated != "",
+                        rx.text(
+                            f"• Updated {InventoryState.analytics_last_updated}",
+                            size="1",
+                            color="#64748B",
+                        ),
+                        rx.fragment(),
+                    ),
+                    spacing="2",
+                    align="center",
+                    wrap="wrap",
+                ),
+                rx.spacer(),
+                rx.button(
+                    rx.icon("refresh-cw", size=14),
+                    "Refresh",
+                    size="2",
+                    variant="soft",
+                    color_scheme="indigo",
+                    loading=InventoryState.is_refreshing_analytics,
+                    disabled=InventoryState.is_refreshing_analytics,
+                    on_click=InventoryState.sync_analytics_background,
+                    cursor="pointer",
+                ),
+                direction=rx.breakpoints(initial="column", sm="row"),
+                align=rx.breakpoints(initial="stretch", sm="center"),
+                gap="3",
+                width="100%",
+            ),
+            padding="14px 16px",
+            border_radius="14px",
+            background="#151D2E",
+            border="1px solid #24314A",
+            width="100%",
+        ),
+        rx.cond(
+            InventoryState.analytics_error != "",
+            rx.callout(
+                rx.hstack(
+                    rx.text(InventoryState.analytics_error, size="2"),
+                    rx.spacer(),
+                    rx.button(
+                        "Retry",
+                        size="1",
+                        variant="soft",
+                        color_scheme="red",
+                        on_click=InventoryState.sync_analytics_background,
+                        cursor="pointer",
+                    ),
+                    width="100%",
+                    align="center",
+                ),
+                icon="triangle-alert",
+                color_scheme="red",
+                size="1",
+                width="100%",
+            ),
+            rx.fragment(),
+        ),
+        rx.cond(
+            InventoryState.show_initial_skeleton,
+            analytics_charts_skeleton(),
+            rx.grid(
+                # 1. Revenue Trend Area Chart
+                _analytics_chart_card(
+                    "Daily COD Revenue",
+                    "Gross non-cancelled order revenue over time (₱)",
+                    InventoryState.total_revenue_fmt,
+                    "indigo",
+                    rx.cond(
+                        InventoryState.revenue_trend_chart_data.length() > 0,
+                        rx.recharts.area_chart(
+                            rx.recharts.area(
+                                data_key="revenue",
+                                name="Revenue (₱)",
+                                stroke="#818CF8",
+                                fill="#6366F1",
+                                fill_opacity=0.28,
+                                type_="monotone",
+                                stroke_width=2,
+                            ),
+                            rx.recharts.x_axis(data_key="date", stroke="#64748B", font_size=11),
+                            rx.recharts.y_axis(stroke="#64748B", font_size=11, width=54),
+                            rx.recharts.cartesian_grid(stroke_dasharray="3 3", stroke="#24314A"),
+                            _dark_chart_tooltip(),
+                            data=InventoryState.revenue_trend_chart_data,
+                            width="100%",
+                            height=240,
+                        ),
+                        rx.center(
+                            rx.text("No revenue data yet", size="2", color="#64748B"),
+                            height="240px",
+                            width="100%",
+                        ),
+                    ),
+                ),
+                # 2. Inventory Stock Units by Category Bar Chart
+                _analytics_chart_card(
+                    "Stock by Category",
+                    "Active warehouse units grouped by category",
+                    f"{InventoryState.total_units_in_stock} units",
+                    "jade",
+                    rx.recharts.bar_chart(
+                        rx.recharts.bar(
+                            data_key="stock",
+                            name="Units in Stock",
+                            fill="#10B981",
+                            radius=[6, 6, 0, 0],
+                        ),
+                        rx.recharts.x_axis(data_key="category", stroke="#64748B", font_size=11),
+                        rx.recharts.y_axis(stroke="#64748B", font_size=11, width=42),
+                        rx.recharts.cartesian_grid(stroke_dasharray="3 3", stroke="#24314A"),
+                        _dark_chart_tooltip(),
+                        data=InventoryState.category_stock_chart_data,
+                        width="100%",
+                        height=240,
+                    ),
+                ),
+                # 3. Stock Health Donut Chart
+                _analytics_chart_card(
+                    "Stock Health Distribution",
+                    "Active SKUs across stock status thresholds",
+                    f"{InventoryState.active_sku_count} SKUs",
+                    "amber",
+                    rx.vstack(
+                        rx.cond(
+                            InventoryState.stock_health_chart_data.length() > 0,
+                            rx.recharts.pie_chart(
+                                rx.recharts.pie(
+                                    data=InventoryState.stock_health_chart_data,
+                                    data_key="value",
+                                    name_key="name",
+                                    inner_radius="52%",
+                                    outer_radius="82%",
+                                    padding_angle=3,
+                                    stroke="#151D2E",
+                                ),
+                                _dark_chart_tooltip(),
+                                width="100%",
+                                height=205,
+                            ),
+                            rx.center(
+                                rx.text("No active products", size="2", color="#64748B"),
+                                height="205px",
+                                width="100%",
+                            ),
+                        ),
+                        rx.hstack(
+                            rx.badge(
+                                f"Optimal: {InventoryState.optimal_stock_count}",
+                                color_scheme="teal",
+                                variant="soft",
+                                size="1",
+                            ),
+                            rx.badge(
+                                f"Low / Out: {InventoryState.low_stock_count}",
+                                color_scheme="amber",
+                                variant="soft",
+                                size="1",
+                            ),
+                            rx.badge(
+                                f"Over-Stock: {InventoryState.over_stock_count}",
+                                color_scheme="purple",
+                                variant="soft",
+                                size="1",
+                            ),
+                            spacing="2",
+                            wrap="wrap",
+                            justify="center",
+                            width="100%",
+                        ),
+                        spacing="2",
+                        width="100%",
+                    ),
+                ),
+                # 4. Orders by Fulfillment Stage Bar Chart
+                _analytics_chart_card(
+                    "Orders by Status",
+                    "Active order pipeline across fulfillment stages",
+                    f"{InventoryState.total_orders_count} orders",
+                    "blue",
+                    rx.recharts.bar_chart(
+                        rx.recharts.bar(
+                            data_key="orders",
+                            name="Orders",
+                            fill="#6366F1",
+                            radius=[6, 6, 0, 0],
+                        ),
+                        rx.recharts.x_axis(data_key="status", stroke="#64748B", font_size=11),
+                        rx.recharts.y_axis(
+                            stroke="#64748B",
+                            font_size=11,
+                            width=36,
+                            allow_decimals=False,
+                        ),
+                        rx.recharts.cartesian_grid(stroke_dasharray="3 3", stroke="#24314A"),
+                        _dark_chart_tooltip(),
+                        data=InventoryState.order_status_chart_data,
+                        width="100%",
+                        height=240,
+                    ),
+                ),
+                columns=rx.breakpoints(initial="1", lg="2"),
+                spacing="4",
+                width="100%",
+            ),
+        ),
+        spacing="4",
+        width="100%",
+    )
+
+
 def _admin_dashboard_shell() -> rx.Component:
     """Responsive Admin shell: Mobile Top Bar + Drawer (<1024px) & Fixed Left Sidebar (1024px+)."""
     return rx.flex(
@@ -1879,6 +2158,7 @@ def _admin_dashboard_shell() -> rx.Component:
                             ("inventory", "Inventory"),
                             ("archive", "Archive"),
                             ("carts", "Active Carts"),
+                            ("analytics", "Analytics"),
                             ("trash", "Trash"),
                             "Orders",
                         ),
@@ -1937,6 +2217,7 @@ def _admin_dashboard_shell() -> rx.Component:
                     ("inventory", _inventory_management_section()),
                     ("archive", _archived_inventory_section()),
                     ("carts", _active_carts_section()),
+                    ("analytics", _analytics_section()),
                     ("trash", _trash_bin_section()),
                     _orders_management_section(),
                 ),

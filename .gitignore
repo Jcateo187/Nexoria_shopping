@@ -9,6 +9,7 @@ venv/
 *.log
 .env
 .env.*
+!.env.example
 assets/external/
 uploaded_files/
 frontend.zip

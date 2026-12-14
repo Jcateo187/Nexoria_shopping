@@ -42,4 +42,8 @@ if api_url:
 if deploy_url:
     config_kwargs["deploy_url"] = deploy_url
 
+redis_url = os.getenv("REDIS_URL", "").strip()
+if redis_url:
+    config_kwargs["redis_url"] = redis_url
+
 config = rx.Config(**config_kwargs)

@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import asyncio
 import csv
+import datetime
 import io
 import math
+import time
 
 import reflex as rx
 
 from it_elective_project.models import ActiveCartSummary, InventoryItem, OrderRecord
+from it_elective_project.services.observability import log_event
 from it_elective_project.services.supabase_client import (
     DEFAULT_CATEGORY_IMAGES,
     FALLBACK_IMAGE_URL,
@@ -17,6 +20,7 @@ from it_elective_project.services.supabase_client import (
     delete_inventory_item,
     delete_order_in_db,
     fetch_all_active_carts_from_db,
+    fetch_dashboard_snapshot_async,
     fetch_inventory_items,
     fetch_orders,
     format_inventory_item,
@@ -224,6 +228,16 @@ class InventoryState(rx.State):
     active_cart_changed_user_ids: list[str] = []
     highlight_nonce: int = 0
 
+    # Live Analytics UI loading/error guards (Lesson 7 & 8)
+    is_refreshing_analytics: bool = False
+    analytics_error: str = ""
+    analytics_last_updated: str = ""
+
+    # Backend-only vars (_) — excluded from WebSocket state serialization to keep payloads lean
+    _analytics_refresh_running: bool = False
+    _last_refresh_ts: float = 0.0
+    _last_analytics_fetch_ms: float = 0.0
+
     # -----------------------------------------------------------------------
     # Marketing Carousel Computed Vars & Controls
     # -----------------------------------------------------------------------
@@ -256,39 +270,39 @@ class InventoryState(rx.State):
     # Active / Archived, Filtered, Endless Scroll & Paginated Computed Vars
     # -----------------------------------------------------------------------
 
-    @rx.var
+    @rx.var(cache=True)
     def active_items(self) -> list[InventoryItem]:
         return [i for i in self.items if i["is_active"] and not i["is_trashed"]]
 
-    @rx.var
+    @rx.var(cache=True)
     def archived_items(self) -> list[InventoryItem]:
         return [i for i in self.items if not i["is_active"] and not i["is_trashed"]]
 
-    @rx.var
+    @rx.var(cache=True)
     def trashed_items(self) -> list[InventoryItem]:
         return [i for i in self.items if i["is_trashed"]]
 
-    @rx.var
+    @rx.var(cache=True)
     def active_orders(self) -> list[OrderRecord]:
         return [o for o in self.all_orders if not o["is_trashed"]]
 
-    @rx.var
+    @rx.var(cache=True)
     def trashed_orders(self) -> list[OrderRecord]:
         return [o for o in self.all_orders if o["is_trashed"]]
 
-    @rx.var
+    @rx.var(cache=True)
     def trashed_items_count(self) -> int:
         return len(self.trashed_items)
 
-    @rx.var
+    @rx.var(cache=True)
     def trashed_orders_count(self) -> int:
         return len(self.trashed_orders)
 
-    @rx.var
+    @rx.var(cache=True)
     def total_trash_count(self) -> int:
         return len(self.trashed_items) + len(self.trashed_orders)
 
-    @rx.var
+    @rx.var(cache=True)
     def filtered_items(self) -> list[InventoryItem]:
         """Filtered & sorted Active inventory products shown in Admin Inventory tab."""
         q = self.search_query.strip().lower()
@@ -320,18 +334,18 @@ class InventoryState(rx.State):
             result.sort(key=lambda x: x["price"], reverse=True)
         return result
 
-    @rx.var
+    @rx.var(cache=True)
     def inv_total_pages(self) -> int:
         total = len(self.filtered_items)
         return max(1, math.ceil(total / INV_PAGE_SIZE))
 
-    @rx.var
+    @rx.var(cache=True)
     def paginated_filtered_items(self) -> list[InventoryItem]:
         page = max(1, min(self.inv_page, self.inv_total_pages))
         start = (page - 1) * INV_PAGE_SIZE
         return self.filtered_items[start : start + INV_PAGE_SIZE]
 
-    @rx.var
+    @rx.var(cache=True)
     def filtered_archived_items(self) -> list[InventoryItem]:
         """Filtered Archived products shown in Admin Archive tab."""
         q = self.archive_search_query.strip().lower()
@@ -351,18 +365,18 @@ class InventoryState(rx.State):
             result.append(item)
         return result
 
-    @rx.var
+    @rx.var(cache=True)
     def archive_total_pages(self) -> int:
         total = len(self.filtered_archived_items)
         return max(1, math.ceil(total / INV_PAGE_SIZE))
 
-    @rx.var
+    @rx.var(cache=True)
     def paginated_archived_items(self) -> list[InventoryItem]:
         page = max(1, min(self.archive_page, self.archive_total_pages))
         start = (page - 1) * INV_PAGE_SIZE
         return self.filtered_archived_items[start : start + INV_PAGE_SIZE]
 
-    @rx.var
+    @rx.var(cache=True)
     def active_shop_items(self) -> list[InventoryItem]:
         q = self.search_query.strip().lower()
         cat = self.selected_category
@@ -396,7 +410,7 @@ class InventoryState(rx.State):
             result.sort(key=lambda x: x["stock"], reverse=True)
         return result
 
-    @rx.var
+    @rx.var(cache=True)
     def endless_shop_items(self) -> list[InventoryItem]:
         """Return endless stream of Nexoria Store items in batches of 5 rows (15 cards)."""
         base = self.active_shop_items
@@ -411,7 +425,7 @@ class InventoryState(rx.State):
             idx += 1
         return feed
 
-    @rx.var
+    @rx.var(cache=True)
     def filtered_admin_orders(self) -> list[OrderRecord]:
         q = self.order_search_query.strip().lower()
         result: list[OrderRecord] = []
@@ -438,7 +452,7 @@ class InventoryState(rx.State):
             result.sort(key=lambda x: x["id"], reverse=True)
         return result
 
-    @rx.var
+    @rx.var(cache=True)
     def filtered_trashed_items(self) -> list[InventoryItem]:
         q = self.trash_search_query.strip().lower()
         result = [
@@ -452,7 +466,7 @@ class InventoryState(rx.State):
         result.sort(key=lambda x: x["id"], reverse=True)
         return result
 
-    @rx.var
+    @rx.var(cache=True)
     def filtered_trashed_orders(self) -> list[OrderRecord]:
         q = self.trash_search_query.strip().lower()
         result = [
@@ -467,7 +481,7 @@ class InventoryState(rx.State):
         result.sort(key=lambda x: x["id"], reverse=True)
         return result
 
-    @rx.var
+    @rx.var(cache=True)
     def trash_total_pages(self) -> int:
         total = (
             len(self.filtered_trashed_items)
@@ -476,19 +490,19 @@ class InventoryState(rx.State):
         )
         return max(1, math.ceil(total / INV_PAGE_SIZE))
 
-    @rx.var
+    @rx.var(cache=True)
     def paginated_trashed_items(self) -> list[InventoryItem]:
         page = max(1, min(self.trash_page, self.trash_total_pages))
         start = (page - 1) * INV_PAGE_SIZE
         return self.filtered_trashed_items[start : start + INV_PAGE_SIZE]
 
-    @rx.var
+    @rx.var(cache=True)
     def paginated_trashed_orders(self) -> list[OrderRecord]:
         page = max(1, min(self.trash_page, self.trash_total_pages))
         start = (page - 1) * INV_PAGE_SIZE
         return self.filtered_trashed_orders[start : start + INV_PAGE_SIZE]
 
-    @rx.var
+    @rx.var(cache=True)
     def selected_count(self) -> int:
         if self.admin_active_tab == "orders" or (
             self.admin_active_tab == "trash" and self.trash_sub_tab == "orders"
@@ -496,7 +510,7 @@ class InventoryState(rx.State):
             return len(self.selected_order_ids)
         return len(self.selected_item_ids)
 
-    @rx.var
+    @rx.var(cache=True)
     def is_all_current_page_selected(self) -> bool:
         if self.admin_active_tab == "inventory":
             page_ids = [i["id"] for i in self.paginated_filtered_items]
@@ -515,18 +529,18 @@ class InventoryState(rx.State):
             return bool(page_ids) and all(pid in self.selected_order_ids for pid in page_ids)
         return False
 
-    @rx.var
+    @rx.var(cache=True)
     def admin_order_total_pages(self) -> int:
         total = len(self.filtered_admin_orders)
         return max(1, math.ceil(total / ADMIN_ORDER_PAGE_SIZE))
 
-    @rx.var
+    @rx.var(cache=True)
     def paginated_admin_orders(self) -> list[OrderRecord]:
         page = max(1, min(self.admin_order_page, self.admin_order_total_pages))
         start = (page - 1) * ADMIN_ORDER_PAGE_SIZE
         return self.filtered_admin_orders[start : start + ADMIN_ORDER_PAGE_SIZE]
 
-    @rx.var
+    @rx.var(cache=True)
     def filtered_active_carts(self) -> list[ActiveCartSummary]:
         q = self.active_cart_search_query.strip().lower()
         if not q:
@@ -541,90 +555,98 @@ class InventoryState(rx.State):
             or q in c["items_summary"].lower()
         ]
 
-    @rx.var
+    @rx.var(cache=True)
     def active_cart_total_pages(self) -> int:
         total = len(self.filtered_active_carts)
         return max(1, math.ceil(total / ADMIN_ORDER_PAGE_SIZE))
 
-    @rx.var
+    @rx.var(cache=True)
     def paginated_active_carts(self) -> list[ActiveCartSummary]:
         page = max(1, min(self.active_cart_page, self.active_cart_total_pages))
         start = (page - 1) * ADMIN_ORDER_PAGE_SIZE
         return self.filtered_active_carts[start : start + ADMIN_ORDER_PAGE_SIZE]
 
-    @rx.var
+    @rx.var(cache=True)
     def active_carts_count(self) -> int:
         return len(self.active_carts)
 
-    @rx.var
+    @rx.var(cache=True)
     def active_carts_total_value_fmt(self) -> str:
         val = sum(c["total_amount"] for c in self.active_carts)
         return f"₱{val:,.2f}"
 
     # -----------------------------------------------------------------------
-    # KPI Computed Vars (Active warehouse metrics + Archive count)
+    # KPI Computed Vars (Cached for minimal WebSocket & CPU overhead)
     # -----------------------------------------------------------------------
 
-    @rx.var
+    @rx.var(cache=True)
     def total_sku_count(self) -> int:
         return len(self.active_items) + len(self.archived_items)
 
-    @rx.var
+    @rx.var(cache=True)
     def active_sku_count(self) -> int:
         return len(self.active_items)
 
-    @rx.var
+    @rx.var(cache=True)
     def archived_sku_count(self) -> int:
         return len(self.archived_items)
 
-    @rx.var
+    @rx.var(cache=True)
     def total_units_in_stock(self) -> int:
         return sum(i["stock"] for i in self.active_items)
 
-    @rx.var
+    @rx.var(cache=True)
     def total_inventory_value_fmt(self) -> str:
         total_val = sum(i["price"] * i["stock"] for i in self.active_items)
         return f"₱{total_val:,.2f}"
 
-    @rx.var
+    @rx.var(cache=True)
     def low_stock_count(self) -> int:
         return sum(1 for i in self.active_items if i["stock_tag"] in ("Low Stock", "Out of Stock"))
 
-    @rx.var
+    @rx.var(cache=True)
     def over_stock_count(self) -> int:
         return sum(1 for i in self.active_items if i["stock_tag"] == "Over-Stock")
 
-    @rx.var
+    @rx.var(cache=True)
+    def optimal_stock_count(self) -> int:
+        return sum(1 for i in self.active_items if i["stock_tag"] == "Optimal Stock")
+
+    @rx.var(cache=True)
+    def out_of_stock_count(self) -> int:
+        return sum(1 for i in self.active_items if i["stock_tag"] == "Out of Stock")
+
+    @rx.var(cache=True)
     def total_orders_count(self) -> int:
         return len(self.active_orders)
 
-    @rx.var
+    @rx.var(cache=True)
     def pending_orders_count(self) -> int:
         return sum(1 for o in self.active_orders if o["status"] == "Pending")
 
-    @rx.var
+    @rx.var(cache=True)
     def processing_orders_count(self) -> int:
         return sum(1 for o in self.active_orders if o["status"] == "Processing")
 
-    @rx.var
+    @rx.var(cache=True)
     def completed_orders_count(self) -> int:
         return sum(1 for o in self.active_orders if o["status"] == "Completed")
 
-    @rx.var
+    @rx.var(cache=True)
     def cancelled_orders_count(self) -> int:
         return sum(1 for o in self.active_orders if o["status"] == "Cancelled")
 
-    @rx.var
+    @rx.var(cache=True)
     def total_revenue_fmt(self) -> str:
         rev = sum(o["total_amount"] for o in self.active_orders if o["status"] != "Cancelled")
         return f"₱{rev:,.2f}"
 
-    @rx.var
+    @rx.var(cache=True)
     def completed_revenue_fmt(self) -> str:
         rev = sum(o["total_amount"] for o in self.active_orders if o["status"] == "Completed")
         return f"₱{rev:,.2f}"
 
-    @rx.var
+    @rx.var(cache=True)
     def pending_revenue_fmt(self) -> str:
         rev = sum(
             o["total_amount"]
@@ -632,6 +654,137 @@ class InventoryState(rx.State):
             if o["status"] in ("Pending", "Processing")
         )
         return f"₱{rev:,.2f}"
+
+    # -----------------------------------------------------------------------
+    # Reactive Recharts Analytics Datasets (Cached & Auto-Synced on Mutations)
+    # -----------------------------------------------------------------------
+
+    @rx.var(cache=True)
+    def category_stock_chart_data(self) -> list[dict[str, str | int | float]]:
+        """Live total stock units & inventory value grouped by product category."""
+        buckets: dict[str, dict[str, int | float]] = {
+            cat: {"stock": 0, "skus": 0, "value": 0.0}
+            for cat in CATEGORIES
+            if cat != "All"
+        }
+        for item in self.active_items:
+            cat = item["category"]
+            if cat not in buckets:
+                buckets[cat] = {"stock": 0, "skus": 0, "value": 0.0}
+            buckets[cat]["stock"] = int(buckets[cat]["stock"]) + int(item["stock"])
+            buckets[cat]["skus"] = int(buckets[cat]["skus"]) + 1
+            buckets[cat]["value"] = round(
+                float(buckets[cat]["value"]) + float(item["price"]) * int(item["stock"]), 2
+            )
+        return [
+            {
+                "category": cat,
+                "stock": int(vals["stock"]),
+                "skus": int(vals["skus"]),
+                "value": round(float(vals["value"]), 2),
+            }
+            for cat, vals in buckets.items()
+        ]
+
+    @rx.var(cache=True)
+    def stock_health_chart_data(self) -> list[dict[str, str | int]]:
+        """Live stock tag distribution for Donut/Pie visualization."""
+        low_only = sum(1 for i in self.active_items if i["stock_tag"] == "Low Stock")
+        raw = [
+            {"name": "Optimal", "value": self.optimal_stock_count, "fill": "#10B981"},
+            {"name": "Low Stock", "value": low_only, "fill": "#F59E0B"},
+            {"name": "Over-Stock", "value": self.over_stock_count, "fill": "#8B5CF6"},
+            {"name": "Out of Stock", "value": self.out_of_stock_count, "fill": "#EF4444"},
+        ]
+        return [entry for entry in raw if int(entry["value"]) > 0]
+
+    @rx.var(cache=True)
+    def order_status_chart_data(self) -> list[dict[str, str | int | float]]:
+        """Live order volume & gross COD amount grouped by fulfillment stage."""
+        stages = [
+            ("Pending", "#F59E0B"),
+            ("Processing", "#3B82F6"),
+            ("Completed", "#10B981"),
+            ("Cancelled", "#EF4444"),
+        ]
+        out: list[dict[str, str | int | float]] = []
+        for stage, color in stages:
+            matched = [o for o in self.active_orders if o["status"] == stage]
+            out.append(
+                {
+                    "status": stage,
+                    "orders": len(matched),
+                    "revenue": round(sum(o["total_amount"] for o in matched), 2),
+                    "fill": color,
+                }
+            )
+        return out
+
+    @rx.var(cache=True)
+    def revenue_trend_chart_data(self) -> list[dict[str, str | int | float]]:
+        """Live chronological daily COD revenue & order count trend."""
+        by_day: dict[str, dict[str, int | float | str]] = {}
+        for o in sorted(self.active_orders, key=lambda x: x["id"]):
+            if o["status"] == "Cancelled":
+                continue
+            raw_ts = str(o.get("created_at") or "")
+            day_key = raw_ts[:10] if len(raw_ts) >= 10 else "Recent"
+            try:
+                dt = datetime.datetime.fromisoformat(raw_ts.replace("Z", "+00:00")).astimezone()
+                day_key = dt.strftime("%Y-%m-%d")
+                label = dt.strftime("%b %d")
+            except Exception:
+                label = day_key
+            bucket = by_day.setdefault(day_key, {"date": label, "revenue": 0.0, "orders": 0})
+            bucket["revenue"] = round(float(bucket["revenue"]) + float(o["total_amount"]), 2)
+            bucket["orders"] = int(bucket["orders"]) + 1
+        return [
+            {
+                "date": str(by_day[k]["date"]),
+                "revenue": round(float(by_day[k]["revenue"]), 2),
+                "orders": int(by_day[k]["orders"]),
+            }
+            for k in sorted(by_day.keys())[-10:]
+        ]
+
+    @rx.event(background=True)
+    async def sync_analytics_background(self):
+        """Non-blocking background refresh via `httpx.AsyncClient` with `async with self:` locking."""
+        async with self:
+            if self._analytics_refresh_running:
+                return
+            self._analytics_refresh_running = True
+            self.is_refreshing_analytics = True
+            self.analytics_error = ""
+
+        try:
+            fresh_items, fresh_orders, elapsed_ms = await fetch_dashboard_snapshot_async()
+            db_carts, _ = await asyncio.to_thread(fetch_all_active_carts_from_db, fresh_items)
+            async with self:
+                self.items = fresh_items
+                self.all_orders = fresh_orders
+                self.active_carts = build_active_carts_snapshot(fresh_items, db_carts)
+                self.has_loaded_data = True
+                self._last_refresh_ts = time.monotonic()
+                self._last_analytics_fetch_ms = elapsed_ms
+                self.analytics_last_updated = datetime.datetime.now().strftime("%I:%M:%S %p").lstrip("0")
+                seed_sync_cache(items=fresh_items, orders=fresh_orders)
+                self._clamp_pages()
+            log_event(
+                "info",
+                "analytics_background_sync_ok",
+                items=len(fresh_items),
+                orders=len(fresh_orders),
+                latency_ms=elapsed_ms,
+            )
+        except Exception as exc:
+            log_event("error", "analytics_background_sync_failed", error=str(exc))
+            async with self:
+                self.analytics_error = "Could not refresh live analytics. Please retry."
+        finally:
+            async with self:
+                self.is_refreshing_analytics = False
+                self._analytics_refresh_running = False
 
     # -----------------------------------------------------------------------
     # Endless Scroll & Pagination Event Handlers
@@ -699,6 +852,13 @@ class InventoryState(rx.State):
         self.selected_item_ids = []
         self.selected_order_ids = []
         self.trash_page = 1
+
+    def open_analytics_tab(self):
+        self.admin_active_tab = "analytics"
+        self.mobile_nav_open = False
+        self.selected_item_ids = []
+        self.selected_order_ids = []
+        return InventoryState.sync_analytics_background
 
     def set_trash_sub_tab(self, tab: str) -> None:
         self.trash_sub_tab = tab
@@ -991,6 +1151,8 @@ class InventoryState(rx.State):
         self.all_orders = fresh_orders
         self.active_carts = build_active_carts_snapshot(fresh_items, db_carts)
         self.has_loaded_data = True
+        self._last_refresh_ts = time.monotonic()
+        self.analytics_last_updated = datetime.datetime.now().strftime("%I:%M:%S %p").lstrip("0")
         seed_sync_cache(items=fresh_items, orders=fresh_orders)
         self._clamp_pages()
         return fresh_items, fresh_orders

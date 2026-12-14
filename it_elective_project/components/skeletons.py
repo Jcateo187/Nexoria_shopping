@@ -484,3 +484,54 @@ def active_carts_table_skeleton(rows: int = 4) -> rx.Component:
         width="100%",
         overflow_x="auto",
     )
+
+
+
+def _chart_card_skeleton() -> rx.Component:
+    return rx.box(
+        rx.vstack(
+            rx.hstack(
+                rx.vstack(
+                    rx.skeleton(width="150px", height="16px", loading=True),
+                    rx.skeleton(width="210px", height="12px", loading=True),
+                    spacing="1",
+                    align="start",
+                ),
+                rx.spacer(),
+                rx.skeleton(
+                    width="68px",
+                    height="22px",
+                    loading=True,
+                    style={"borderRadius": "999px"},
+                ),
+                width="100%",
+                align="center",
+            ),
+            rx.skeleton(
+                width="100%",
+                height="240px",
+                loading=True,
+                style={"borderRadius": "10px"},
+            ),
+            spacing="3",
+            width="100%",
+        ),
+        padding="16px",
+        border_radius="14px",
+        background="#151D2E",
+        border="1px solid #24314A",
+        width="100%",
+    )
+
+
+def analytics_charts_skeleton() -> rx.Component:
+    """2x2 responsive skeleton grid matching Admin Analytics Recharts cards."""
+    return rx.grid(
+        _chart_card_skeleton(),
+        _chart_card_skeleton(),
+        _chart_card_skeleton(),
+        _chart_card_skeleton(),
+        columns=rx.breakpoints(initial="1", lg="2"),
+        spacing="4",
+        width="100%",
+    )

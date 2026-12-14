@@ -1,0 +1,22 @@
+# Nexoria Production Reverse Proxy with Automatic HTTPS/TLS (Let's Encrypt) & WebSocket Support
+# Set NEXORIA_DOMAIN=store.yourdomain.com in `.env` for automatic TLS certificates.
+# Defaults to `:80` for local Docker Compose testing.
+
+{$NEXORIA_DOMAIN::80} {
+    encode zstd gzip
+
+    header {
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        -Server
+    }
+
+    reverse_proxy nexoria:8000 {
+        health_uri /health
+        health_interval 20s
+        health_timeout 5s
+        header_up X-Real-IP {remote_host}
+        header_up X-Forwarded-Proto {scheme}
+    }
+}

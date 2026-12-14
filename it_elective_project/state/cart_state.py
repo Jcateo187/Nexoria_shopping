@@ -52,8 +52,9 @@ class CartState(rx.State):
     completing_order_id: int = 0
     cart_qty_changed_ids: list[int] = []
     cart_price_changed_ids: list[int] = []
-    cart_mutation_version: int = 0
-    loaded_for_user_id: str = ""
+    # Backend-only vars (_) excluded from WebSocket serialization
+    _cart_mutation_version: int = 0
+    _loaded_for_user_id: str = ""
 
     # User storefront active tab ("catalog" | "orders") & mobile cart drawer
     shop_active_tab: str = "catalog"
@@ -118,46 +119,46 @@ class CartState(rx.State):
     # Computed Vars for Live Cost Totals & Pagination
     # -----------------------------------------------------------------------
 
-    @rx.var
+    @rx.var(cache=True)
     def cart_total_items(self) -> int:
         return sum(item["quantity"] for item in self.cart_items)
 
-    @rx.var
+    @rx.var(cache=True)
     def cart_distinct_count(self) -> int:
         return len(self.cart_items)
 
-    @rx.var
+    @rx.var(cache=True)
     def cart_subtotal(self) -> float:
         return round(sum(item["subtotal"] for item in self.cart_items), 2)
 
-    @rx.var
+    @rx.var(cache=True)
     def cart_subtotal_fmt(self) -> str:
         return f"₱{self.cart_subtotal:,.2f}"
 
-    @rx.var
+    @rx.var(cache=True)
     def cart_grand_total_fmt(self) -> str:
         return f"₱{self.cart_subtotal:,.2f}"
 
-    @rx.var
+    @rx.var(cache=True)
     def is_cart_empty(self) -> bool:
         return len(self.cart_items) == 0
 
-    @rx.var
+    @rx.var(cache=True)
     def show_cart_skeleton(self) -> bool:
         return (not self.has_loaded_cart) or (self.is_loading_cart and len(self.cart_items) == 0)
 
-    @rx.var
+    @rx.var(cache=True)
     def show_orders_skeleton(self) -> bool:
         return (not self.has_loaded_orders) or (
             self.is_loading_orders and len(self.user_orders) == 0
         )
 
-    @rx.var
+    @rx.var(cache=True)
     def detail_subtotal_fmt(self) -> str:
         sub = round(self.selected_product["price"] * self.detail_quantity, 2)
         return f"₱{sub:,.2f}"
 
-    @rx.var
+    @rx.var(cache=True)
     def filtered_user_orders(self) -> list[OrderRecord]:
         result = [
             o
@@ -175,12 +176,12 @@ class CartState(rx.State):
             result.sort(key=lambda x: x["id"], reverse=True)
         return result
 
-    @rx.var
+    @rx.var(cache=True)
     def user_order_total_pages(self) -> int:
         total = len(self.filtered_user_orders)
         return max(1, math.ceil(total / USER_ORDER_PAGE_SIZE))
 
-    @rx.var
+    @rx.var(cache=True)
     def paginated_user_orders(self) -> list[OrderRecord]:
         page = max(1, min(self.user_order_page, self.user_order_total_pages))
         start = (page - 1) * USER_ORDER_PAGE_SIZE
@@ -227,7 +228,7 @@ class CartState(rx.State):
 
     async def _broadcast_user_cart(self, summary: str, focus_item_id: int = 0) -> int:
         """Persist cart in Supabase and broadcast to shopper's tabs & Admin Active Carts."""
-        self.cart_mutation_version += 1
+        self._cart_mutation_version += 1
         auth = await self.get_state(AuthState)
         inv = await self.get_state(InventoryState)
         fade_nonce = 0
@@ -383,7 +384,7 @@ class CartState(rx.State):
         self.is_loading_cart = False
         self.has_loaded_orders = False
         self.is_loading_orders = False
-        self.loaded_for_user_id = ""
+        self._loaded_for_user_id = ""
 
     def toggle_mobile_cart(self) -> None:
         self.mobile_cart_open = not self.mobile_cart_open
@@ -743,19 +744,19 @@ class CartState(rx.State):
         if not auth.is_authenticated or not auth.current_user_id:
             self.user_orders = []
             self.cart_items = []
-            self.loaded_for_user_id = ""
+            self._loaded_for_user_id = ""
             self.has_loaded_cart = True
             self.has_loaded_orders = True
             self.is_loading_cart = False
             self.is_loading_orders = False
             return
 
-        if self.loaded_for_user_id != auth.current_user_id:
+        if self._loaded_for_user_id != auth.current_user_id:
             self.cart_items = []
             self.user_orders = []
             self.has_loaded_cart = False
             self.has_loaded_orders = False
-            self.loaded_for_user_id = auth.current_user_id
+            self._loaded_for_user_id = auth.current_user_id
 
         if auth.current_delivery_location and not self.delivery_location:
             self.delivery_location = auth.current_delivery_location
@@ -775,7 +776,7 @@ class CartState(rx.State):
         if needs_yield:
             yield
 
-        start_ver = self.cart_mutation_version
+        start_ver = self._cart_mutation_version
         fresh_items, orders_list, (cart_pairs, cart_ok) = await asyncio.gather(
             asyncio.to_thread(fetch_inventory_items),
             asyncio.to_thread(fetch_orders, auth.current_user_id),
@@ -792,7 +793,7 @@ class CartState(rx.State):
         self.has_loaded_orders = True
         self.is_loading_orders = False
 
-        if self.cart_mutation_version == start_ver:
+        if self._cart_mutation_version == start_ver:
             if cart_ok:
                 self.cart_items = hydrate_cart_pairs(cart_pairs, fresh_items)
             elif not self.cart_items:
@@ -807,19 +808,19 @@ class CartState(rx.State):
     async def load_user_orders(self):
         auth = await self.get_state(AuthState)
         if auth.is_authenticated and auth.current_user_id:
-            if self.loaded_for_user_id != auth.current_user_id:
+            if self._loaded_for_user_id != auth.current_user_id:
                 self.cart_items = []
                 self.user_orders = []
                 self.has_loaded_cart = False
                 self.has_loaded_orders = False
-                self.loaded_for_user_id = auth.current_user_id
+                self._loaded_for_user_id = auth.current_user_id
             if not self.has_loaded_orders:
                 self.is_loading_orders = True
                 yield
             if auth.current_delivery_location and not self.delivery_location:
                 self.delivery_location = auth.current_delivery_location
             self.payment_method = "Cash on Delivery (COD)"
-            start_ver = self.cart_mutation_version
+            start_ver = self._cart_mutation_version
             inv = await self.get_state(InventoryState)
             live_catalog = list(inv.items) if inv.items else None
             orders_list, (db_cart, db_ok) = await asyncio.gather(
@@ -829,7 +830,7 @@ class CartState(rx.State):
             self.user_orders = orders_list
             self.has_loaded_orders = True
             self.is_loading_orders = False
-            if self.cart_mutation_version == start_ver:
+            if self._cart_mutation_version == start_ver:
                 if db_ok:
                     self.cart_items = db_cart
                 elif not self.cart_items:
@@ -843,7 +844,7 @@ class CartState(rx.State):
         else:
             self.user_orders = []
             self.cart_items = []
-            self.loaded_for_user_id = ""
+            self._loaded_for_user_id = ""
             self.has_loaded_cart = True
             self.has_loaded_orders = True
             self.is_loading_cart = False
@@ -925,7 +926,7 @@ class CartState(rx.State):
             yield rx.toast.error(msg)
             return
 
-        self.cart_mutation_version += 1
+        self._cart_mutation_version += 1
         self.cart_items = []
         self.checkout_notes = ""
         self.mobile_cart_open = False

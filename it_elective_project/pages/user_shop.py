@@ -1722,31 +1722,39 @@ def _shop_catalog_feed() -> rx.Component:
         rx.box(
             rx.vstack(
                 rx.flex(
-                    rx.input(
-                        rx.input.slot(rx.icon("search", size=16, color="#818CF8")),
-                        rx.input.slot(
-                            rx.cond(
-                                InventoryState.search_query != "",
-                                rx.icon_button(
-                                    rx.icon("x", size=14),
-                                    size="1",
-                                    variant="ghost",
-                                    color_scheme="gray",
-                                    title="Clear search",
-                                    on_click=InventoryState.clear_search_query,
-                                    cursor="pointer",
+                    rx.box(
+                        rx.debounce_input(
+                            rx.input(
+                                rx.input.slot(rx.icon("search", size=16, color="#818CF8")),
+                                rx.input.slot(
+                                    rx.cond(
+                                        InventoryState.search_query != "",
+                                        rx.icon_button(
+                                            rx.icon("x", size=14),
+                                            size="1",
+                                            variant="ghost",
+                                            color_scheme="gray",
+                                            title="Clear search",
+                                            on_click=InventoryState.clear_search_query,
+                                            cursor="pointer",
+                                        ),
+                                        rx.fragment(),
+                                    ),
+                                    side="right",
                                 ),
-                                rx.fragment(),
+                                placeholder="Search Nexoria Store products...",
+                                value=InventoryState.search_query,
+                                on_change=InventoryState.set_search_query,
+                                width="100%",
+                                radius="full",
+                                size="3",
                             ),
-                            side="right",
+                            debounce_timeout=250,
+                            force_notify_by_enter=True,
+                            force_notify_on_blur=True,
                         ),
-                        placeholder="Search Nexoria Store products...",
-                        value=InventoryState.search_query,
-                        on_change=InventoryState.set_search_query,
                         width="100%",
                         max_width=rx.breakpoints(initial="100%", md="420px"),
-                        radius="full",
-                        size="3",
                     ),
                     rx.hstack(
                         rx.select(

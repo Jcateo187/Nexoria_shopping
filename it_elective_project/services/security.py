@@ -6,6 +6,7 @@ Zero external dependencies beyond Python stdlib and Starlette (bundled with Refl
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import re
 import secrets
@@ -13,6 +14,14 @@ import threading
 import time
 from collections import deque
 from typing import Any
+
+from it_elective_project.services.observability import (
+    build_health_payload,
+    configure_observability_logging,
+    log_event,
+    record_http_request,
+    record_ws_delta,
+)
 
 # Strict safe character patterns (prevents PostgREST filter / SQLi syntax injection)
 SAFE_USERNAME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9_]{2,19}$")
@@ -270,6 +279,7 @@ class SecurityAndRateLimitMiddleware:
         self.app = app
         self._ws_lock = threading.Lock()
         self._active_ws_by_ip: dict[str, int] = {}
+        configure_observability_logging()
 
     async def __call__(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
         scope_type = scope.get("type")
@@ -295,15 +305,45 @@ class SecurityAndRateLimitMiddleware:
         await send({"type": "http.response.start", "status": status, "headers": headers})
         await send({"type": "http.response.body", "body": body})
 
+    async def _send_json(self, send: Any, status: int, data: dict[str, Any]) -> None:
+        body = json.dumps(data).encode("utf-8")
+        headers: list[tuple[bytes, bytes]] = [
+            (b"content-type", b"application/json; charset=utf-8"),
+            (b"content-length", str(len(body)).encode("ascii")),
+            (b"cache-control", b"no-store"),
+            (b"x-content-type-options", b"nosniff"),
+            (b"x-frame-options", b"DENY"),
+        ]
+        await send({"type": "http.response.start", "status": status, "headers": headers})
+        await send({"type": "http.response.body", "body": body})
+
     async def _handle_http(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
+        t0 = time.monotonic()
         ip = _extract_client_ip(scope)
         path = str(scope.get("path") or "/")
+        method = str(scope.get("method") or "GET").upper()
+
+        # 0. Dedicated `/health` observability endpoint (Render, Docker HEALTHCHECK, Caddy)
+        if path in ("/health", "/healthz") and method in ("GET", "HEAD"):
+            qs = (scope.get("query_string") or b"").decode("latin-1", errors="ignore")
+            if "deep=1" in qs:
+                from it_elective_project.services.supabase_client import probe_supabase_health_async
+
+                db_ok, db_ms = await probe_supabase_health_async()
+                payload = build_health_payload(db_ok=db_ok, db_latency_ms=db_ms)
+                await self._send_json(send, 200 if db_ok else 503, payload)
+            else:
+                await self._send_json(send, 200, build_health_payload())
+            return
+
         is_static = path.startswith(STATIC_PATH_PREFIXES) or path.lower().endswith(STATIC_EXTENSIONS)
 
-        # 1. Per-IP sliding-window rate limit (exempt health check `/ping` if desired, still bounded)
+        # 1. Per-IP sliding-window rate limit
         limiter = HTTP_STATIC_LIMITER if is_static else HTTP_DYNAMIC_LIMITER
         allowed, retry_after = limiter.hit(ip)
         if not allowed:
+            record_http_request(rate_limited=True)
+            log_event("warning", "http_rate_limited", ip=ip, method=method, path=path, retry_after=retry_after)
             await self._send_plain_error(
                 send,
                 429,
@@ -312,17 +352,23 @@ class SecurityAndRateLimitMiddleware:
             )
             return
 
+        record_http_request(rate_limited=False)
+
         # 2. Content-Length guard against oversized HTTP body bombs
         headers_map = dict(scope.get("headers") or [])
         cl_raw = headers_map.get(b"content-length", b"").decode("latin-1", errors="ignore").strip()
         if cl_raw.isdigit() and int(cl_raw) > MAX_HTTP_BODY_BYTES:
+            log_event("warning", "http_payload_rejected", ip=ip, method=method, path=path, bytes=int(cl_raw))
             await self._send_plain_error(send, 413, b"Request payload too large.")
             return
 
         is_https = _is_https_scope(scope)
+        captured_status = 200
 
         async def send_with_security_headers(message: dict[str, Any]) -> None:
+            nonlocal captured_status
             if message.get("type") == "http.response.start":
+                captured_status = int(message.get("status", 200))
                 resp_headers = list(message.get("headers") or [])
                 existing_names = {h[0].lower() for h in resp_headers}
                 defaults: list[tuple[bytes, bytes]] = [
@@ -343,11 +389,23 @@ class SecurityAndRateLimitMiddleware:
             await send(message)
 
         await self.app(scope, receive, send_with_security_headers)
+        if not is_static and path != "/ping":
+            elapsed_ms = round((time.monotonic() - t0) * 1000.0, 1)
+            log_event(
+                "warning" if captured_status >= 400 else "info",
+                "http_request",
+                method=method,
+                path=path,
+                status=captured_status,
+                latency_ms=elapsed_ms,
+                ip=ip,
+            )
 
     async def _handle_websocket(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
         ip = _extract_client_ip(scope)
         allowed, _ = WS_CONNECT_LIMITER.hit(ip)
         if not allowed:
+            log_event("warning", "ws_rate_limited", ip=ip)
             await send({"type": "websocket.close", "code": 1008})
             return
 
@@ -360,12 +418,15 @@ class SecurityAndRateLimitMiddleware:
                 over_limit = False
 
         if over_limit:
+            log_event("warning", "ws_concurrency_exceeded", ip=ip, limit=MAX_CONCURRENT_WS_PER_IP)
             await send({"type": "websocket.close", "code": 1008})
             return
 
+        record_ws_delta(1)
         try:
             await self.app(scope, receive, send)
         finally:
+            record_ws_delta(-1)
             with self._ws_lock:
                 rem = self._active_ws_by_ip.get(ip, 1) - 1
                 if rem <= 0:
